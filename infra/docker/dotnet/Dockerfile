@@ -34,7 +34,7 @@ RUN apt-get update \
 COPY --from=build --chown=${APP_UID}:${APP_UID} /app/publish .
 
 USER ${APP_UID}
-EXPOSE 8080 8081 8082
+EXPOSE 8080 8081 8082 8083
 
 # exec garante que o dotnet seja o PID 1 e receba SIGTERM (shutdown gracioso).
 ENTRYPOINT ["sh", "-c", "exec dotnet \"$ASSEMBLY_NAME\" \"$@\"", "--"]

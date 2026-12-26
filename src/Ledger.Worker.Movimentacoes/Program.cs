@@ -79,6 +79,12 @@ builder.Services.AddSingleton(new MongoExtratoSettings
     Database = builder.Configuration["Mongo:ExtratoDatabase"] ?? "ledger_extrato",
     Collection = builder.Configuration["Mongo:ExtratoCollection"] ?? "movimentacoes",
 });
+builder.Services.AddSingleton(new OutboxMongoSettings
+{
+    Database = builder.Configuration["Mongo:OutboxDatabase"] ?? "ledger_outbox",
+    Collection = builder.Configuration["Mongo:OutboxCollection"] ?? "outbox",
+});
+builder.Services.AddSingleton<IOutboxStore, MongoOutboxStore>();
 
 builder.Services.AddSingleton<ResiliencePipelineFactory>();
 builder.Services.AddSingleton<MongoExtratoStore>();
@@ -94,6 +100,7 @@ await DatabaseMigrator.MigrateAsync(
     app.Services.GetRequiredService<NpgsqlDataSource>(),
     CancellationToken.None).ConfigureAwait(false);
 await app.Services.GetRequiredService<MongoExtratoStore>().EnsureIndexesAsync(CancellationToken.None).ConfigureAwait(false);
+await app.Services.GetRequiredService<IOutboxStore>().EnsureIndexesAsync(CancellationToken.None).ConfigureAwait(false);
 
 app.MapGrpcService<MovimentacoesGrpcService>();
 app.MapGet("/health/ready", static () => Results.Ok(new { status = "Healthy", role = "movimentacoes" }));

@@ -238,6 +238,46 @@ services:
           memory: 512M
           cpus: "1.0"
 
+  # BFF mobile: fachada HTTP otimizada para apps moveis; fala com o backend
+  # somente via gRPC (Grpc__MovimentacoesAddress -> worker-movimentacoes:8082).
+  bff:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: infra/docker/dotnet/Dockerfile
+      args:
+        PROJECT: ${BFF_PROJECT:-src/Ledger.Api.Bff/Ledger.Api.Bff.csproj}
+        ASSEMBLY_NAME: ${BFF_ASSEMBLY_NAME:-Ledger.Api.Bff.dll}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "127.0.0.1:${BFF_PORT:-8083}:8080"
+    depends_on:
+      worker-movimentacoes:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 384M
+          cpus: "0.5"
+
   worker-movimentacoes:
     profiles: ["app"]
     build:

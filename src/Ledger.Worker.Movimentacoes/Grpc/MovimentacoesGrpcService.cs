@@ -1,8 +1,14 @@
+using System.Diagnostics;
 using System.Globalization;
 using Grpc.Core;
 using Ledger.Contracts.Grpc.V1;
+using Ledger.Contracts.V1;
+using Ledger.Infrastructure.Options;
+using Ledger.Infrastructure.Outbox;
+using Ledger.Infrastructure.Resilience;
 using Ledger.Worker.Movimentacoes.Data;
 using Ledger.Worker.Movimentacoes.Extrato;
+using Microsoft.Extensions.Options;
 
 namespace Ledger.Worker.Movimentacoes.Grpc;
 
@@ -10,15 +16,24 @@ public sealed class MovimentacoesGrpcService : LedgerMovimentacoes.LedgerMovimen
 {
     private readonly TransferService _transferService;
     private readonly MongoExtratoStore _extratoStore;
+    private readonly IOutboxStore _outboxStore;
+    private readonly ResiliencePipelineFactory _pipelineFactory;
+    private readonly IOptions<ResilienceOptions> _resilienceOptions;
     private readonly ILogger<MovimentacoesGrpcService> _logger;
 
     public MovimentacoesGrpcService(
         TransferService transferService,
         MongoExtratoStore extratoStore,
+        IOutboxStore outboxStore,
+        ResiliencePipelineFactory pipelineFactory,
+        IOptions<ResilienceOptions> resilienceOptions,
         ILogger<MovimentacoesGrpcService> logger)
     {
         _transferService = transferService;
         _extratoStore = extratoStore;
+        _outboxStore = outboxStore;
+        _pipelineFactory = pipelineFactory;
+        _resilienceOptions = resilienceOptions;
         _logger = logger;
     }
 
@@ -52,6 +67,71 @@ public sealed class MovimentacoesGrpcService : LedgerMovimentacoes.LedgerMovimen
             Nome = result.Account.Nome,
             SaldoCentavos = result.Account.SaldoCentavos,
             Criada = result.Created,
+        };
+    }
+
+    public override async Task<SolicitarMovimentacaoGrpcResponse> SolicitarMovimentacao(SolicitarMovimentacaoGrpcRequest request, ServerCallContext context)
+    {
+        var correlationId = ResolveCorrelationId(request.CorrelationId, context);
+        using var scope = BeginScope(correlationId, "SolicitarMovimentacao");
+
+        if (!Guid.TryParse(request.ContaOrigemId, out var origemId) || origemId == Guid.Empty ||
+            !Guid.TryParse(request.ContaDestinoId, out var destinoId) || destinoId == Guid.Empty)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "conta_origem_id e conta_destino_id devem ser UUIDs validos."));
+        }
+
+        if (origemId == destinoId)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "conta de origem e destino devem ser diferentes."));
+        }
+
+        if (request.ValorCentavos <= 0)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "valor_centavos deve ser maior que zero."));
+        }
+
+        var idempotencyKey = request.IdempotencyKey?.Trim() ?? string.Empty;
+        if (idempotencyKey.Length is 0 or > 200)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "idempotency_key e obrigatoria (ate 200 caracteres)."));
+        }
+
+        var payloadHash = PayloadHash.Compute(request.ContaOrigemId, request.ContaDestinoId, request.ValorCentavos);
+        var operationId = Guid.CreateVersion7().ToString();
+        var now = DateTime.UtcNow;
+        var document = new OutboxDocument
+        {
+            Id = operationId,
+            IdempotencyKey = idempotencyKey,
+            PayloadHash = payloadHash,
+            CorrelationId = correlationId,
+            TraceParent = Activity.Current?.Id,
+            Status = OutboxStatus.Pending,
+            Attempts = 0,
+            CreatedAtUtc = now,
+            NextAttemptAtUtc = now,
+            ContaOrigemId = request.ContaOrigemId,
+            ContaDestinoId = request.ContaDestinoId,
+            ValorCentavos = request.ValorCentavos,
+        };
+
+        var pipeline = _pipelineFactory.For("mongo-outbox", _resilienceOptions.Value);
+        var added = await pipeline.ExecuteAsync(
+            async token => await _outboxStore.AddAsync(document, token).ConfigureAwait(false),
+            context.CancellationToken).ConfigureAwait(false);
+
+        _logger.LogInformation(
+            "Movimentacao {OperationId} aceita (idempotency={IdempotencyKey}, duplicada={Duplicada}).",
+            added.Document.Id,
+            idempotencyKey,
+            !added.Added);
+
+        return new SolicitarMovimentacaoGrpcResponse
+        {
+            OperationId = added.Document.Id,
+            Status = "Pendente",
+            CorrelationId = correlationId,
         };
     }
 

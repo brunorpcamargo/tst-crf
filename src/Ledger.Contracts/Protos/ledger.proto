@@ -6,6 +6,7 @@ package ledger.v1;
 
 service LedgerMovimentacoes {
   rpc CriarConta (CriarContaGrpcRequest) returns (CriarContaGrpcResponse);
+  rpc SolicitarMovimentacao (SolicitarMovimentacaoGrpcRequest) returns (SolicitarMovimentacaoGrpcResponse);
   rpc ConsultarSaldo (ConsultarSaldoGrpcRequest) returns (ConsultarSaldoGrpcResponse);
   rpc ConsultarExtrato (ConsultarExtratoGrpcRequest) returns (ConsultarExtratoGrpcResponse);
   rpc ConsultarMovimentacao (ConsultarMovimentacaoGrpcRequest) returns (ConsultarMovimentacaoGrpcResponse);
@@ -23,6 +24,20 @@ message CriarContaGrpcResponse {
   string nome = 2;
   int64 saldo_centavos = 3;
   bool criada = 4;
+}
+
+message SolicitarMovimentacaoGrpcRequest {
+  string conta_origem_id = 1;
+  string conta_destino_id = 2;
+  int64 valor_centavos = 3;
+  string idempotency_key = 4;
+  string correlation_id = 5;
+}
+
+message SolicitarMovimentacaoGrpcResponse {
+  string operation_id = 1;
+  string status = 2;
+  string correlation_id = 3;
 }
 
 message ConsultarSaldoGrpcRequest {

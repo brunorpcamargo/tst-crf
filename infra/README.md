@@ -1,6 +1,6 @@
 # Infra local — Ledger
 
-Estrutura de subida local via Docker Compose: **1 API**, **2 workers de papéis distintos** (`worker-movimentacoes` e `worker-outbox`, ambos escaláveis), **PostgreSQL**, **RabbitMQ**, **Redis**, **MongoDB**, **MinIO** (Delta Lake), **dbt** e **JMeter** para testes de stress.
+Estrutura de subida local via Docker Compose: **1 API**, **1 BFF mobile**, **2 workers de papéis distintos** (`worker-movimentacoes` e `worker-outbox`, ambos escaláveis), **PostgreSQL**, **RabbitMQ**, **Redis**, **MongoDB**, **MinIO** (Delta Lake), **dbt** e **JMeter** para testes de stress.
 
 > Nada aqui depende de nuvem, Terraform ou Kubernetes: tudo roda em containers locais, com portas publicadas apenas em `127.0.0.1`. Itens fora de escopo em `docs/contexto/contexto.md` (TLS/TDE, observabilidade, gateway/DDoS/LB, CI/CD, CDC/streaming/fanout, Blue/Green-Canary) não fazem parte desta infra.
 
@@ -68,6 +68,7 @@ Sem `src/` populado, apenas `make deps` e `make config` funcionam; `make up` fal
 | `minio` | padrao | `minio/minio:latest` | `${MINIO_PORT:-9000}` (S3), `${MINIO_CONSOLE_PORT:-9001}` (console) | — |
 | `minio-init` | padrao | `minio/mc:latest` | — | `minio` healthy; cria o bucket `${DELTA_BUCKET:-ledger-delta}` e encerra |
 | `api` | `app` | `docker/dotnet/Dockerfile` | `${API_PORT:-8080}` | postgres, rabbitmq, redis, mongodb healthy |
+| `bff` | `app` | `docker/dotnet/Dockerfile` | `${BFF_PORT:-8083}` | worker-movimentacoes healthy (via gRPC `:8082`) |
 | `worker-movimentacoes` (réplicas: `WORKER_MOVIMENTACOES_REPLICAS`) | `app` | `docker/dotnet/Dockerfile` | — (gRPC interno `:8082`) | postgres, rabbitmq, redis, mongodb healthy |
 | `worker-outbox` (réplicas: `WORKER_OUTBOX_REPLICAS`) | `app` | `docker/dotnet/Dockerfile` | — (gRPC interno `:8082`) | mongodb, rabbitmq healthy |
 | `dbt` | `analytics` | `docker/dbt/Dockerfile` | — | minio healthy, minio-init concluido com sucesso |
@@ -98,10 +99,25 @@ A imagem `docker/dotnet/Dockerfile` é multi-stage e parametrizada por serviço:
 | Servico | Build arg `PROJECT` (default) | Build arg `ASSEMBLY_NAME` (default) | URL interna |
 |---|---|---|---|
 | `api` | `src/Ledger.Api/Ledger.Api.csproj` | `Ledger.Api.dll` | `:8080` (HTTP) e `:8082` (gRPC) |
+| `bff` | `src/Ledger.Api.Bff/Ledger.Api.Bff.csproj` | `Ledger.Api.Bff.dll` | `:8080` (HTTP) — consome gRPC `:8082` do `worker-movimentacoes` |
 | `worker-movimentacoes` | `src/Ledger.Worker.Movimentacoes/Ledger.Worker.Movimentacoes.csproj` | `Ledger.Worker.Movimentacoes.dll` | `:8081` (health) e `:8082` (gRPC) |
 | `worker-outbox` | `src/Ledger.Worker.Outbox/Ledger.Worker.Outbox.csproj` | `Ledger.Worker.Outbox.dll` | `:8081` (health) e `:8082` (gRPC) |
 
 Ajuste `API_PROJECT`, `WORKER_MOVIMENTACOES_PROJECT`, `WORKER_OUTBOX_PROJECT`, `API_ASSEMBLY_NAME`, `WORKER_MOVIMENTACOES_ASSEMBLY_NAME` e `WORKER_OUTBOX_ASSEMBLY_NAME` no `.env` se os nomes/caminhos forem outros. O pacote `Contracts` (NuGet) concentra DTOs, eventos e contratos gRPC compartilhados pelo monorepo. Para adicionar um novo worker de outro papel: crie o `.csproj`, adicione um bloco de serviço no `compose.yaml` com o mesmo Dockerfile/build args (e `profiles: ["app"]`), sem duplicar imagem.
+
+### BFF mobile
+
+`src/Ledger.Api.Bff` é uma fachada HTTP otimizada para apps mobile que **só fala com o backend via gRPC** (`LedgerMovimentacoes` em `worker-movimentacoes:8082`), sem acessar Postgres/Mongo/RabbitMQ diretamente:
+
+| Rota BFF | Operação gRPC |
+|---|---|
+| `POST /mobile/v1/clientes` | `CriarConta` |
+| `POST /mobile/v1/transferencias` (+ `X-Idempotency-Key`) | `SolicitarMovimentacao` → 202 |
+| `GET /mobile/v1/transferencias/{id}` | `ConsultarMovimentacao` |
+| `GET /mobile/v1/saldo/{contaId}` | `ConsultarSaldo` |
+| `GET /mobile/v1/extrato/{contaId}?mes=yyyy-MM` | `ConsultarExtrato` |
+
+Para permitir a submissão de transferências por gRPC, o contrato `LedgerMovimentacoes` ganhou o RPC `SolicitarMovimentacao`, implementado no `worker-movimentacoes` (escreve na outbox do MongoDB, respeitando a idempotência pela unicidade de `idempotency_key`). O BFF propaga `correlationId`/`traceparent` no metadata gRPC e usa a mesma resiliência (Polly) e rate limit configuráveis da API.
 
 Contrato de infraestrutura esperado pela aplicação (`x-app-env` no `compose.yaml`):
 
@@ -132,6 +148,7 @@ O monorepo em `src/` segue Vertical Slice e consome `Ledger.Contracts` como **pa
 | `src/Ledger.Contracts` | DTOs `sealed record`, eventos, hash canônico e `.proto` gRPC (empacotado como `Ledger.Contracts`) |
 | `src/Ledger.Infrastructure` | Options, resiliência (Polly), outbox MongoDB e topologia RabbitMQ (utilidades internas) |
 | `src/Ledger.Api` | Vertical Slice HTTP (`/api/v1/...`), idempotência Redis+Lua, rate limit, gRPC gateway |
+| `src/Ledger.Api.Bff` | BFF mobile (`/mobile/v1/...`) que consome o backend exclusivamente via gRPC |
 | `src/Ledger.Worker.Outbox` | Publica eventos da outbox no RabbitMQ (claim atômico + lease + retry/DLQ) |
 | `src/Ledger.Worker.Movimentacoes` | Consome RabbitMQ, aplica transferência ACID no Postgres e projeta extrato no MongoDB |
 | `src/Ledger.ExtratoExport` | Exporta o extrato do mês anterior (MongoDB) para Delta Lake no MinIO |

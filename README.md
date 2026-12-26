@@ -10,7 +10,7 @@ interna restrita a gRPC — tudo local, sem nuvem/Terraform/Kubernetes.
 | Caminho | Conteúdo |
 |---|---|
 | [`docs/plano/plano-implementacao-ledger.md`](docs/plano/plano-implementacao-ledger.md) | Plano de implementação completo (estrutura, fluxos, etapas e critérios de aceite) |
-| [`docs/adr/`](docs/adr/) | Decisões de arquitetura (ADRs 001–013, status `Aceito`) |
+| [`docs/adr/`](docs/adr/) | Decisões de arquitetura (ADRs 001–014, status `Aceito`) |
 | [`docs/contexto/contexto.md`](docs/contexto/contexto.md) | Requisitos originais do desafio |
 | [`docs/contexto/SWA - desafio-arquiteto-software-set26.pdf`](docs/contexto/SWA%20-%20desafio-arquiteto-software-set26.pdf) | Enunciado original (PDF) |
 | [`docs/contexto/arquitetura.drawio`](docs/contexto/arquitetura.drawio) | Diagrama de arquitetura |
@@ -23,6 +23,7 @@ src/
 ├── Ledger.Contracts/             # contratos compartilhados (NuGet local)
 ├── Ledger.Infrastructure/        # options, resiliência, outbox, topologia RabbitMQ
 ├── Ledger.Api/                   # API Vertical Slice (HTTP + gRPC gateway)
+├── Ledger.Api.Bff/               # BFF mobile (HTTP) que consome o backend via gRPC
 ├── Ledger.Worker.Outbox/         # publica eventos da outbox no RabbitMQ
 ├── Ledger.Worker.Movimentacoes/  # aplica transferências ACID + projeta extrato
 └── Ledger.ExtratoExport/         # exporta extrato mensal para Delta Lake

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>Ledger.Contracts</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Ledger</Authors>
     <Description>Contratos de fio compartilhados entre API e workers do Ledger.</Description>
     <IncludeSymbols>true</IncludeSymbols>
