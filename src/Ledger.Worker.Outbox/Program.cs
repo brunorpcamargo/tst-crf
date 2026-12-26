@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Ledger.Infrastructure.Logging;
 using Ledger.Infrastructure.Options;
 using Ledger.Infrastructure.Outbox;
 using Ledger.Infrastructure.RabbitMq;
@@ -8,14 +8,7 @@ using MongoDB.Driver;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Logging.ClearProviders();
-builder.Logging.AddJsonConsole(options =>
-{
-    options.IncludeScopes = true;
-    options.TimestampFormat = "O";
-    options.UseUtcTimestamp = true;
-    options.JsonWriterOptions = new JsonWriterOptions { Indented = false };
-});
+builder.AddLedgerSerilog();
 
 builder.Services.AddOptions<OutboxOptions>()
     .BindConfiguration(OutboxOptions.SectionName)

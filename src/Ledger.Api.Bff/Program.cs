@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Threading.RateLimiting;
 using Grpc.Net.Client;
 using Ledger.Api.Bff.Features.Contas;
@@ -8,19 +7,13 @@ using Ledger.Api.Bff.Features.Transferencias;
 using Ledger.Api.Bff.Infrastructure;
 using Ledger.Contracts.Grpc.V1;
 using Ledger.Contracts.V1;
+using Ledger.Infrastructure.Logging;
 using Ledger.Infrastructure.Options;
 using Ledger.Infrastructure.Resilience;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Logging.ClearProviders();
-builder.Logging.AddJsonConsole(options =>
-{
-    options.IncludeScopes = true;
-    options.TimestampFormat = "O";
-    options.UseUtcTimestamp = true;
-    options.JsonWriterOptions = new JsonWriterOptions { Indented = false };
-});
+builder.AddLedgerSerilog();
 
 builder.Services.AddProblemDetails();
 

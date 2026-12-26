@@ -1,5 +1,5 @@
-using System.Text.Json;
 using Dapper;
+using Ledger.Infrastructure.Logging;
 using Ledger.Infrastructure.Options;
 using Ledger.Infrastructure.Outbox;
 using Ledger.Infrastructure.RabbitMq;
@@ -26,14 +26,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.ListenAnyIP(grpcOptions.Port, listen => listen.Protocols = HttpProtocols.Http2);
 });
 
-builder.Logging.ClearProviders();
-builder.Logging.AddJsonConsole(options =>
-{
-    options.IncludeScopes = true;
-    options.TimestampFormat = "O";
-    options.UseUtcTimestamp = true;
-    options.JsonWriterOptions = new JsonWriterOptions { Indented = false };
-});
+builder.AddLedgerSerilog();
 
 builder.Services.AddGrpc();
 
