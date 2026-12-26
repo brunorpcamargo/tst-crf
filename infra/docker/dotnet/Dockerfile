@@ -3,7 +3,7 @@
 # Imagem unica para API e workers: o projeto .NET alvo e o assembly de entrada
 # sao escolhidos por build args (PROJECT e ASSEMBLY_NAME), configurados por
 # servico no compose.yaml.
-ARG DOTNET_VERSION=8.0
+ARG DOTNET_VERSION=10.0
 
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build
 ARG PROJECT
@@ -14,7 +14,9 @@ COPY . .
 
 RUN test -n "$PROJECT" || (echo "ERRO: build arg PROJECT nao informado (caminho do .csproj)" >&2; exit 1)
 RUN test -f "$PROJECT" || (echo "ERRO: projeto '$PROJECT' nao encontrado no contexto de build" >&2; exit 1)
-RUN dotnet restore "$PROJECT"
+# NuGet.Config na raiz aponta apenas para o feed local (local-nuget/), que ja
+# contem o Ledger.Contracts e todos os pacotes externos espelhados.
+RUN dotnet restore "$PROJECT" --configfile NuGet.Config
 RUN dotnet publish "$PROJECT" -c Release -o /app/publish --no-restore /p:UseAppHost=false
 RUN test -f "/app/publish/${ASSEMBLY_NAME}" || (echo "ERRO: assembly '/app/publish/${ASSEMBLY_NAME}' nao encontrado; ajuste ASSEMBLY_NAME (AssemblyName do projeto)" >&2; exit 1)
 

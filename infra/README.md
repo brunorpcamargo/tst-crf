@@ -2,7 +2,7 @@
 
 Estrutura de subida local via Docker Compose: **1 API**, **2 workers de papéis distintos** (`worker-movimentacoes` e `worker-outbox`, ambos escaláveis), **PostgreSQL**, **RabbitMQ**, **Redis**, **MongoDB**, **MinIO** (Delta Lake), **dbt** e **JMeter** para testes de stress.
 
-> Nada aqui depende de nuvem, Terraform ou Kubernetes: tudo roda em containers locais, com portas publicadas apenas em `127.0.0.1`. Itens fora de escopo em `docs/contexto.md` (TLS/TDE, observabilidade, gateway/DDoS/LB, CI/CD, CDC/streaming/fanout, Blue/Green-Canary) não fazem parte desta infra.
+> Nada aqui depende de nuvem, Terraform ou Kubernetes: tudo roda em containers locais, com portas publicadas apenas em `127.0.0.1`. Itens fora de escopo em `docs/contexto/contexto.md` (TLS/TDE, observabilidade, gateway/DDoS/LB, CI/CD, CDC/streaming/fanout, Blue/Green-Canary) não fazem parte desta infra.
 
 ## Estrutura
 
@@ -40,7 +40,7 @@ O `.dockerignore` na raiz do repositorio impede que `.env`, resultados do JMeter
 
 - Docker Engine com plugin `docker compose` (v2)
 - `make`, `bash`, `curl`
-- Projetos .NET em `src/` (a pasta esta vazia neste momento; veja [Projetos .NET](#projetos-net))
+- SDK .NET 10 (para compilar/testar localmente sem Docker; veja [Compilacao e testes .NET](#compilacao-e-testes-net))
 - Acesso de rede no build apenas para baixar imagens/pacotes (inclusive as extensoes `delta`/`httpfs` do DuckDB no build da imagem `dbt`)
 
 ## Inicio rapido
@@ -109,7 +109,7 @@ Contrato de infraestrutura esperado pela aplicação (`x-app-env` no `compose.ya
   - `ConnectionStrings__Postgres` (Npgsql), `ConnectionStrings__Redis` (StackExchange.Redis) e `ConnectionStrings__Mongo` (MongoDB)
   - `Mongo__OutboxDatabase`, `Mongo__OutboxCollection`, `Mongo__ExtratoDatabase`, `Mongo__ExtratoCollection`
   - `RabbitMQ__Host`, `RabbitMQ__Port`, `RabbitMQ__VirtualHost`, `RabbitMQ__Username`, `RabbitMQ__Password`
-  - `Grpc__Port` (default `8082`; chamadas internas entre serviços restritas a gRPC, usando contratos em `Contracts`)
+  - `Grpc__Port` (default `8082`) e `Grpc__MovimentacoesAddress` (default `http://worker-movimentacoes:8082`; chamadas internas entre serviços restritas a gRPC, usando contratos em `Contracts`)
   - `Idempotency__HashTtlHours` (default `1`)
   - `Resilience__TimeoutSeconds`, `Resilience__Retry__MaxAttempts`, `Resilience__Retry__BaseDelayMs`, `Resilience__Retry__BackoffMultiplier`
   - `Resilience__CircuitBreaker__FailureRatio`, `Resilience__CircuitBreaker__MinimumThroughput`, `Resilience__CircuitBreaker__BreakDurationSeconds`
@@ -122,6 +122,32 @@ Contrato de infraestrutura esperado pela aplicação (`x-app-env` no `compose.ya
 - **Comunicação interna**: apenas gRPC na porta interna `8082` (`Grpc__Port`); nenhuma porta gRPC é publicada no host. A API publica somente HTTP `8080` em `127.0.0.1` para o JMeter/testes locais.
 - **Shutdown gracioso**: workers têm `stop_grace_period: 45s` para terminar o processamento e dar ack. O entrypoint executa `dotnet` como PID 1 (`exec`), repassando `SIGTERM`.
 - **Seguranca local**: containers da aplicação rodam como usuário não-root (`1654`), filesystem root read-only (com `/tmp` em `tmpfs`, `HOME=/tmp`), `no-new-privileges: true`; sem portas publicadas para workers.
+
+## Compilacao e testes .NET
+
+O monorepo em `src/` segue Vertical Slice e consome `Ledger.Contracts` como **pacote NuGet local** (nunca `ProjectReference`), publicado em `local-nuget/` na raiz:
+
+| Projeto | Papel |
+|---|---|
+| `src/Ledger.Contracts` | DTOs `sealed record`, eventos, hash canônico e `.proto` gRPC (empacotado como `Ledger.Contracts`) |
+| `src/Ledger.Infrastructure` | Options, resiliência (Polly), outbox MongoDB e topologia RabbitMQ (utilidades internas) |
+| `src/Ledger.Api` | Vertical Slice HTTP (`/api/v1/...`), idempotência Redis+Lua, rate limit, gRPC gateway |
+| `src/Ledger.Worker.Outbox` | Publica eventos da outbox no RabbitMQ (claim atômico + lease + retry/DLQ) |
+| `src/Ledger.Worker.Movimentacoes` | Consome RabbitMQ, aplica transferência ACID no Postgres e projeta extrato no MongoDB |
+| `src/Ledger.ExtratoExport` | Exporta o extrato do mês anterior (MongoDB) para Delta Lake no MinIO |
+| `tests/Ledger.UnitTests` | Testes unitários (xUnit) de hash, backoff, resiliência e defaults de options |
+
+O `NuGet.Config` na raiz aponta **somente** para `local-nuget/` (`<clear/>`), e o feed já contém o `Ledger.Contracts` e os pacotes externos espelhados. Para empacotar/restaurar/compilar/testar sem Docker:
+
+```bash
+cd infra
+make pack           # dotnet pack Ledger.Contracts -> local-nuget/
+make restore-dotnet # dotnet restore Ledger.sln (feed local)
+make build-dotnet   # dotnet build Ledger.sln -c Release
+make test           # roda os testes unitarios (artefatos em tmpfs)
+```
+
+> `make test` chama `scripts/test.sh`, que usa `UseArtifactsOutput` apontando para um tmpfs. Isso é necessário quando o repositório está em um volume sem suporte a `mmap` (ex.: NTFS/FUSE), onde o `testhost` do .NET não consegue mapear assemblies e aborta com "Invalid runtimeconfig.json".
 
 ## Escala dos workers
 
@@ -169,11 +195,11 @@ O plano `stress-test.jmx` contém:
 
 - **Thread Group** com duração (`DURATION`), ramp-up (`RAMPUP`), `THREADS` usuários virtuais e parada graciosa;
 - **Constant Throughput Timer** controlando o teto global de requisições (`TARGET_RPS * 60` req/min);
-- **CSV Data Set Config** lendo `/tests/data/contas.csv` (`contaId,tipo,valor`, reciclagem de linhas);
+- **CSV Data Set Config** lendo `/tests/data/contas.csv` (`contaOrigemId,contaDestinoId,valorCentavos`, reciclagem de linhas);
 - **Throughput Controllers** com a mistura `MOVEMENT_PERCENT`% de `POST` de movimentação e o restante de `GET` de saldo;
 - **HTTP Request Defaults** para `JMETER_SCHEME`/`JMETER_HOST`/`JMETER_PORT` e timeouts configuráveis;
 - **Headers por requisição**: `X-Correlation-Id` (UUID) em todas e `X-Idempotency-Key` (UUID) nos POSTs;
-- **Asserts**: status `200/201` no POST, `200` no GET e `Duration Assertion` com `MAX_LATENCY_MS`;
+- **Asserts**: status `202` no POST (aceita e processada assincronamente), `200` no GET e `Duration Assertion` com `MAX_LATENCY_MS`;
 - **Think Time** uniforme (`THINK_TIME` + jitter `THINK_TIME_JITTER`, em ms).
 
 ### Parametros (Makefile ou variáveis de ambiente)
@@ -201,12 +227,13 @@ O plano `stress-test.jmx` contém:
 ### Massa de contas
 
 ```bash
-make seed                                              # gera 10 contas aleatorias em jmeter/data/contas.csv
+make seed                                              # gera 10 contas em ciclo em jmeter/data/contas.csv
 SEED_COUNT=100 make seed                               # quantidade customizada
-SEED_ACCOUNTS_PATH=/api/v1/clientes make seed          # alem do CSV, cria as contas via POST na API
+SEED_CREATE_ACCOUNTS=1 make seed                       # alem do CSV, cria as contas via POST na API
+SEED_SALDO_INICIAL_CENTAVOS=10000000 make seed         # saldo inicial de cada conta (default R$ 100.000,00)
 ```
 
-Com `SEED_ACCOUNTS_PATH` definido, o script envia `POST ${SEED_API_BASE_URL:-http://127.0.0.1:${API_PORT}}${SEED_ACCOUNTS_PATH}` com o body de `SEED_ACCOUNTS_BODY_TEMPLATE` (default `{"id":"{{id}}","nome":"{{name}}"}`). Ajuste o template/URL ao contrato real. Sem `SEED_ACCOUNTS_PATH`, apenas o CSV é gerado e as contas devem existir na API antes do teste.
+O CSV gerado tem colunas `contaOrigemId,contaDestinoId,valorCentavos` e organiza as transferências como um ciclo `A->B->C->...->A`, mantendo os saldos aproximadamente constantes. Com `SEED_CREATE_ACCOUNTS=1`, o script envia `POST ${SEED_API_BASE_URL:-http://127.0.0.1:${API_PORT}}${SEED_ACCOUNTS_PATH}` (default `/api/v1/clientes`) com o body de `SEED_ACCOUNTS_BODY_TEMPLATE` (default `{"id":"{{id}}","nome":"{{name}}","saldoInicialCentavos":{{saldo}}}`). Sem `SEED_CREATE_ACCOUNTS`, apenas o CSV é gerado e as contas devem existir na API antes do teste.
 
 ## Comandos uteis
 

@@ -1,0 +1,361 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Ledger.Contracts.V1;
+using Ledger.Infrastructure.Correlation;
+using Ledger.Infrastructure.Options;
+using Ledger.Infrastructure.Outbox;
+using Ledger.Infrastructure.RabbitMq;
+using Ledger.Worker.Movimentacoes.Data;
+using Microsoft.Extensions.Options;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
+
+namespace Ledger.Worker.Movimentacoes.Messaging;
+
+public sealed class MovimentacoesConsumerWorker : BackgroundService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private readonly RabbitMqOptions _rabbitOptions;
+    private readonly ResilienceOptions _resilienceOptions;
+    private readonly TransferService _transferService;
+    private readonly RabbitMqPublisher _retryPublisher;
+    private readonly ILogger<MovimentacoesConsumerWorker> _logger;
+    private readonly SemaphoreSlim _concurrencyLimiter;
+    private readonly ConcurrentDictionary<Task, byte> _inflight = new();
+    private readonly object _channelLock = new();
+    private readonly int _prefetch;
+    private IConnection? _connection;
+    private IModel? _channel;
+    private CancellationToken _stoppingToken;
+
+    public MovimentacoesConsumerWorker(
+        IOptions<RabbitMqOptions> rabbitOptions,
+        IOptions<ResilienceOptions> resilienceOptions,
+        IConfiguration configuration,
+        TransferService transferService,
+        RabbitMqPublisher retryPublisher,
+        ILogger<MovimentacoesConsumerWorker> logger)
+    {
+        _rabbitOptions = rabbitOptions.Value;
+        _resilienceOptions = resilienceOptions.Value;
+        _transferService = transferService;
+        _retryPublisher = retryPublisher;
+        _logger = logger;
+        var concurrency = Math.Max(1, configuration.GetValue<int?>("WORKER_CONCURRENCY") ?? 2);
+        _prefetch = Math.Max(1, configuration.GetValue<int?>("WORKER_PREFETCH") ?? 4);
+        _concurrencyLimiter = new SemaphoreSlim(concurrency, concurrency);
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _stoppingToken = stoppingToken;
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var factory = RabbitMqConnectionFactory.Create(_rabbitOptions);
+                _connection = factory.CreateConnection("ledger-worker-movimentacoes");
+                _channel = _connection.CreateModel();
+                RabbitMqTopology.Declare(_channel);
+                _channel.BasicQos(prefetchSize: 0, prefetchCount: (ushort)_prefetch, global: false);
+
+                var consumer = new EventingBasicConsumer(_channel);
+                consumer.Received += OnReceived;
+                _channel.BasicConsume(RabbitMqTopology.Queue, autoAck: false, consumer);
+
+                _logger.LogInformation(
+                    "Consumindo fila {Queue} com prefetch {Prefetch} e concorrencia {Concurrency}.",
+                    RabbitMqTopology.Queue,
+                    _prefetch,
+                    _concurrencyLimiter.CurrentCount);
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    // Encerramento gracioso.
+                }
+
+                break;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Falha ao conectar/consumir o RabbitMQ; nova tentativa em 2s.");
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+            }
+        }
+
+        await DrainAsync().ConfigureAwait(false);
+    }
+
+    private void OnReceived(object? model, BasicDeliverEventArgs args)
+    {
+        var task = ProcessMessageAsync(args);
+        _inflight.TryAdd(task, 0);
+        _ = task.ContinueWith(
+            completed => _inflight.TryRemove(completed, out _),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private async Task ProcessMessageAsync(BasicDeliverEventArgs args)
+    {
+        try
+        {
+            await _concurrencyLimiter.WaitAsync(_stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Nack(args.DeliveryTag, requeue: true);
+            return;
+        }
+
+        try
+        {
+            var retryCount = ReadIntHeader(args.BasicProperties.Headers, "x-retry-count");
+            var correlationId = ReadStringHeader(args.BasicProperties.Headers, "x-correlation-id")
+                ?? args.BasicProperties.CorrelationId
+                ?? string.Empty;
+
+            using (_logger.BeginScope(new Dictionary<string, object>
+            {
+                ["correlationId"] = correlationId,
+                ["messageId"] = args.BasicProperties.MessageId ?? string.Empty,
+                ["retryCount"] = retryCount,
+                ["workerRole"] = "movimentacoes",
+            }))
+            {
+                MovimentacaoSolicitada? message;
+                try
+                {
+                    message = JsonSerializer.Deserialize<MovimentacaoSolicitada>(args.Body.Span, JsonOptions);
+                }
+                catch (JsonException ex)
+                {
+                    _logger.LogWarning(ex, "Mensagem com JSON invalido; enviando para DLQ.");
+                    Nack(args.DeliveryTag, requeue: false);
+                    return;
+                }
+
+                if (message is null)
+                {
+                    Nack(args.DeliveryTag, requeue: false);
+                    return;
+                }
+
+                try
+                {
+                    var outcome = await _transferService.ApplyAsync(message, _stoppingToken).ConfigureAwait(false);
+                    switch (outcome.Kind)
+                    {
+                        case TransferOutcomeKind.Applied:
+                            Ack(args.DeliveryTag);
+                            _logger.LogInformation("Transferencia aplicada com sucesso.");
+                            break;
+                        case TransferOutcomeKind.AlreadyProcessed:
+                            Ack(args.DeliveryTag);
+                            _logger.LogInformation("Mensagem duplicada detectada; operacao ja processada.");
+                            break;
+                        case TransferOutcomeKind.BusinessFailure:
+                            Ack(args.DeliveryTag);
+                            _logger.LogWarning("Transferencia rejeitada por regra de negocio: {ErrorCode}.", outcome.ErrorCode);
+                            break;
+                        default:
+                            _logger.LogWarning("Mensagem invalida/conflitante: {ErrorCode}; enviando para DLQ.", outcome.ErrorCode);
+                            Nack(args.DeliveryTag, requeue: false);
+                            break;
+                    }
+                }
+                catch (OperationCanceledException) when (_stoppingToken.IsCancellationRequested)
+                {
+                    Nack(args.DeliveryTag, requeue: true);
+                }
+                catch (Exception ex)
+                {
+                    await RetryOrDeadLetterAsync(args, message, retryCount, correlationId, ex).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            _concurrencyLimiter.Release();
+        }
+    }
+
+    private async Task RetryOrDeadLetterAsync(
+        BasicDeliverEventArgs args,
+        MovimentacaoSolicitada message,
+        int retryCount,
+        string correlationId,
+        Exception exception)
+    {
+        var maxAttempts = Math.Max(1, _resilienceOptions.Retry.MaxAttempts);
+        if (retryCount + 1 >= maxAttempts)
+        {
+            _logger.LogError(exception, "Tentativas esgotadas ({Attempts}); enviando para DLQ.", retryCount + 1);
+            Nack(args.DeliveryTag, requeue: false);
+            return;
+        }
+
+        var nextRetry = retryCount + 1;
+        var delay = OutboxBackoff.Calculate(nextRetry, _resilienceOptions.Retry);
+        var headers = CloneHeaders(args.BasicProperties.Headers);
+        headers["x-retry-count"] = Encoding.UTF8.GetBytes(nextRetry.ToString(CultureInfo.InvariantCulture));
+
+        try
+        {
+            _retryPublisher.Publish(
+                args.Body.ToArray(),
+                args.BasicProperties.MessageId ?? message.OperationId,
+                correlationId,
+                ReadStringHeader(args.BasicProperties.Headers, CorrelationHeaders.TraceParent),
+                headers,
+                ((long)Math.Max(1, delay.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture));
+            Ack(args.DeliveryTag);
+            _logger.LogWarning(exception, "Falha transiente; mensagem reagendada para retry {Retry} em {DelayMs}ms.", nextRetry, delay.TotalMilliseconds);
+        }
+        catch (Exception publishException)
+        {
+            _logger.LogError(publishException, "Falha ao republicar mensagem na fila de retry; devolvendo para a fila principal.");
+            Nack(args.DeliveryTag, requeue: true);
+        }
+    }
+
+    private async Task DrainAsync()
+    {
+        var pending = _inflight.Keys.ToArray();
+        if (pending.Length > 0)
+        {
+            try
+            {
+                await Task.WhenAll(pending).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao aguardar mensagens em andamento no shutdown.");
+            }
+        }
+
+        lock (_channelLock)
+        {
+            try
+            {
+                _channel?.Close();
+                _channel?.Dispose();
+            }
+            catch (Exception)
+            {
+                // Canal ja encerrado.
+            }
+
+            try
+            {
+                _connection?.Close();
+                _connection?.Dispose();
+            }
+            catch (Exception)
+            {
+                // Conexao ja encerrada.
+            }
+
+            _channel = null;
+            _connection = null;
+        }
+    }
+
+    private void Ack(ulong deliveryTag)
+    {
+        lock (_channelLock)
+        {
+            if (_channel is not { IsOpen: true })
+            {
+                return;
+            }
+
+            try
+            {
+                _channel.BasicAck(deliveryTag, multiple: false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao confirmar ack da entrega {DeliveryTag}.", deliveryTag);
+            }
+        }
+    }
+
+    private void Nack(ulong deliveryTag, bool requeue)
+    {
+        lock (_channelLock)
+        {
+            if (_channel is not { IsOpen: true })
+            {
+                return;
+            }
+
+            try
+            {
+                _channel.BasicNack(deliveryTag, multiple: false, requeue: requeue);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao confirmar nack da entrega {DeliveryTag}.", deliveryTag);
+            }
+        }
+    }
+
+    private static Dictionary<string, object> CloneHeaders(IDictionary<string, object>? source)
+    {
+        var copy = new Dictionary<string, object>(StringComparer.Ordinal);
+        if (source is null)
+        {
+            return copy;
+        }
+
+        foreach (var pair in source)
+        {
+            copy[pair.Key] = pair.Value;
+        }
+
+        return copy;
+    }
+
+    private static int ReadIntHeader(IDictionary<string, object>? headers, string key)
+    {
+        var value = ReadStringHeader(headers, key);
+        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed >= 0
+            ? parsed
+            : 0;
+    }
+
+    private static string? ReadStringHeader(IDictionary<string, object>? headers, string key)
+    {
+        if (headers is null || !headers.TryGetValue(key, out var raw) || raw is null)
+        {
+            return null;
+        }
+
+        return raw switch
+        {
+            byte[] bytes => Encoding.UTF8.GetString(bytes),
+            string text => text,
+            _ => Convert.ToString(raw, CultureInfo.InvariantCulture),
+        };
+    }
+}

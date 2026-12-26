@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+option csharp_namespace = "Ledger.Contracts.Grpc.V1";
+
+package ledger.v1;
+
+service LedgerMovimentacoes {
+  rpc CriarConta (CriarContaGrpcRequest) returns (CriarContaGrpcResponse);
+  rpc ConsultarSaldo (ConsultarSaldoGrpcRequest) returns (ConsultarSaldoGrpcResponse);
+  rpc ConsultarExtrato (ConsultarExtratoGrpcRequest) returns (ConsultarExtratoGrpcResponse);
+  rpc ConsultarMovimentacao (ConsultarMovimentacaoGrpcRequest) returns (ConsultarMovimentacaoGrpcResponse);
+}
+
+message CriarContaGrpcRequest {
+  string id = 1;
+  string nome = 2;
+  int64 saldo_inicial_centavos = 3;
+  string correlation_id = 4;
+}
+
+message CriarContaGrpcResponse {
+  string id = 1;
+  string nome = 2;
+  int64 saldo_centavos = 3;
+  bool criada = 4;
+}
+
+message ConsultarSaldoGrpcRequest {
+  string conta_id = 1;
+  string correlation_id = 2;
+}
+
+message ConsultarSaldoGrpcResponse {
+  bool encontrada = 1;
+  string conta_id = 2;
+  int64 saldo_centavos = 3;
+}
+
+message ConsultarExtratoGrpcRequest {
+  string conta_id = 1;
+  string mes_referencia = 2;
+  string correlation_id = 3;
+}
+
+message ExtratoItemGrpc {
+  string id = 1;
+  string conta_id = 2;
+  string operation_id = 3;
+  string correlation_id = 4;
+  string tipo = 5;
+  int64 valor_centavos = 6;
+  int64 saldo_apos_centavos = 7;
+  string parceiro_conta_id = 8;
+  string data_hora_utc = 9;
+  string mes_referencia = 10;
+}
+
+message ConsultarExtratoGrpcResponse {
+  bool encontrada = 1;
+  repeated ExtratoItemGrpc itens = 2;
+}
+
+message ConsultarMovimentacaoGrpcRequest {
+  string operation_id = 1;
+  string correlation_id = 2;
+}
+
+message ConsultarMovimentacaoGrpcResponse {
+  bool encontrada = 1;
+  string operation_id = 2;
+  string status = 3;
+  string correlation_id = 4;
+  string error_code = 5;
+}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Ledger.Contracts</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Ledger</Authors>
+    <Description>Contratos de fio compartilhados entre API e workers do Ledger.</Description>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Core.Api" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <Protobuf Include="Protos/ledger.proto" GrpcServices="Both" />
+  </ItemGroup>
+</Project>

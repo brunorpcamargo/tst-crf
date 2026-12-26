@@ -1,6 +1,7 @@
 SHELL := /bin/bash
 
 INFRA_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+ROOT_DIR := $(abspath $(INFRA_DIR)/..)
 ENV_FILE := $(INFRA_DIR)/.env
 COMPOSE := docker compose --project-directory $(INFRA_DIR) --file $(INFRA_DIR)/compose.yaml --env-file $(ENV_FILE)
 
@@ -32,7 +33,7 @@ export MOVEMENT_PATH BALANCE_PATH_PREFIX BALANCE_PATH_SUFFIX
 export SEED_COUNT
 
 .DEFAULT_GOAL := help
-.PHONY: help env deps up down restart build ps logs smoke scale reset config seed stress stress-clean dbt
+.PHONY: help env deps up down restart build ps logs smoke scale reset config seed stress stress-clean dbt pack restore-dotnet build-dotnet test
 
 $(ENV_FILE):
 	@cp "$(INFRA_DIR)/.env.example" "$(ENV_FILE)"
@@ -59,6 +60,12 @@ help:
 	@echo "  dbt           Executa o dbt no extrato Delta do mes anterior (perfil analytics)"
 	@echo "  reset         Derruba tudo e apaga os volumes (destrutivo)"
 	@echo "  config        Renderiza a configuracao final do Compose"
+	@echo ""
+	@echo "Compilacao/testes .NET (nao requer Docker; usa o feed local-nuget):"
+	@echo "  pack          Empacota Ledger.Contracts e publica em local-nuget/"
+	@echo "  restore-dotnet  Restaura a solucao a partir do feed local-nuget"
+	@echo "  build-dotnet  Compila a solucao em Release"
+	@echo "  test          Executa os testes unitarios (artefatos em tmpfs)"
 	@echo ""
 	@echo "JMeter: THREADS=$(THREADS) RAMPUP=$(RAMPUP)s DURATION=$(DURATION)s THINK_TIME=$(THINK_TIME)ms TARGET_RPS=$(TARGET_RPS)"
 
@@ -125,3 +132,22 @@ stress-clean:
 dbt: $(ENV_FILE)
 	$(COMPOSE) --profile analytics build dbt
 	$(COMPOSE) --profile analytics run --rm dbt
+
+# ---------------------------------------------------------------------------
+# Compilacao e testes .NET locais (sem Docker). O feed local-nuget/ ja contem
+# o Ledger.Contracts e os pacotes externos espelhados (veja infra/README.md).
+# ---------------------------------------------------------------------------
+DOTNET ?= dotnet
+
+pack:
+	@cd "$(ROOT_DIR)" && $(DOTNET) pack src/Ledger.Contracts/Ledger.Contracts.csproj -c Release -o local-nuget
+	@echo "==> Ledger.Contracts empacotado em $(ROOT_DIR)/local-nuget/"
+
+restore-dotnet:
+	@cd "$(ROOT_DIR)" && $(DOTNET) restore Ledger.sln
+
+build-dotnet:
+	@cd "$(ROOT_DIR)" && $(DOTNET) build Ledger.sln -c Release --no-restore
+
+test:
+	@cd "$(ROOT_DIR)" && scripts/test.sh

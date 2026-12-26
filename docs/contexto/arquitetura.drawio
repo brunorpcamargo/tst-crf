@@ -8,10 +8,10 @@
         <mxCell id="p1_title" value="Arquitetura — Desafio Financeiro" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=24;fontColor=#0F172A;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="40" y="16" width="900" height="38" as="geometry" />
         </mxCell>
-        <mxCell id="p1_sub" value="Alvo definido em docs/contexto.md · visão geral de componentes, fluxos e mapeamento com a infraestrutura atual" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=11;fontColor=#475569;" vertex="1" parent="1">
+        <mxCell id="p1_sub" value="Alvo definido em docs/contexto/contexto.md · visão geral de componentes, fluxos e mapeamento com a infraestrutura atual" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=11;fontColor=#475569;" vertex="1" parent="1">
           <mxGeometry x="40" y="56" width="1200" height="22" as="geometry" />
         </mxCell>
-        <mxCell id="p1_page" value="docs/arquitetura.drawio · página 1/2" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#64748B;align=right;" vertex="1" parent="1">
+        <mxCell id="p1_page" value="docs/contexto/arquitetura.drawio · página 1/2" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#64748B;align=right;" vertex="1" parent="1">
           <mxGeometry x="1190" y="30" width="424" height="18" as="geometry" />
         </mxCell>
         <mxCell id="p1_zone_load" value="CARGA / CLIENTE" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=#F8FAFC;strokeColor=#CBD5E1;dashed=1;dashPattern=6 4;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;fontSize=11;fontStyle=1;fontColor=#475569;" vertex="1" parent="1">
@@ -277,7 +277,7 @@
         <mxCell id="p2_sub" value="Sucesso, duplicidade, falha/estorno e propagação de correlationId/traceId · passos S1–S17 · página 2/2" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#475569;" vertex="1" parent="1">
           <mxGeometry x="36" y="52" width="1100" height="20" as="geometry" />
         </mxCell>
-        <mxCell id="p2_page" value="docs/arquitetura.drawio · página 2/2" style="text;html=1;align=right;verticalAlign=middle;fontSize=9;fontColor=#64748B;" vertex="1" parent="1">
+        <mxCell id="p2_page" value="docs/contexto/arquitetura.drawio · página 2/2" style="text;html=1;align=right;verticalAlign=middle;fontSize=9;fontColor=#64748B;" vertex="1" parent="1">
           <mxGeometry x="1190" y="28" width="424" height="18" as="geometry" />
         </mxCell>
         <mxCell id="p2_life_cl" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">

@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # Gera a massa de contas (CSV) consumida pelo plano JMeter e, opcionalmente,
 # cria as contas via API quando SEED_ACCOUNTS_PATH estiver definido.
+#
+# Contrato atual da API (Vertical Slice):
+#   POST /api/v1/clientes       {"id","nome","saldoInicialCentavos"}
+#   POST /api/v1/movimentacoes  {"contaOrigemId","contaDestinoId","valorCentavos"}
+#                                (+ header X-Idempotency-Key) -> 202
+#
+# O CSV gerado (jmeter/data/contas.csv) tem colunas:
+#   contaOrigemId,contaDestinoId,valorCentavos
+# As transferencias formam um ciclo A->B->C->...->A, mantendo os saldos
+# aproximadamente constantes ao longo do teste.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,15 +19,15 @@ source "$SCRIPT_DIR/lib.sh"
 ensure_env_file
 
 seed_count="${SEED_COUNT:-10}"
-validate_uint SEED_COUNT "$seed_count" 1
+validate_uint SEED_COUNT "$seed_count" 2
+
+saldo_inicial="${SEED_SALDO_INICIAL_CENTAVOS:-10000000}" # R$ 100.000,00 em centavos
+validate_uint SEED_SALDO_INICIAL_CENTAVOS "$saldo_inicial" 1
 
 api_port="$(read_env_var API_PORT 8080)"
 api_base="${SEED_API_BASE_URL:-http://127.0.0.1:${api_port}}"
-accounts_path="${SEED_ACCOUNTS_PATH:-}"
-body_template="${SEED_ACCOUNTS_BODY_TEMPLATE:-}"
-if [[ -z "$body_template" ]]; then
-  body_template='{"id":"{{id}}","nome":"{{name}}"}'
-fi
+accounts_path="${SEED_ACCOUNTS_PATH:-/api/v1/clientes}"
+
 data_file="$INFRA_DIR/jmeter/data/contas.csv"
 tmp_file="$(mktemp)"
 trap 'rm -f "$tmp_file"' EXIT
@@ -33,18 +43,26 @@ new_uuid() {
   fi
 }
 
-printf 'contaId,tipo,valor\n' > "$tmp_file"
+# Gera um valor em centavos deterministico e positivo (entre 100 e 100099).
+valor_centavos() {
+  local i="$1"
+  printf '%d' $(( (i * 7331) % 100000 + 100 ))
+}
 
+printf 'contaOrigemId,contaDestinoId,valorCentavos\n' > "$tmp_file"
+
+# 1) Gera os IDs das contas e (opcionalmente) cria cada uma via API.
+declare -a conta_ids
 seed_failures=0
 for i in $(seq 1 "$seed_count"); do
   conta_id="$(new_uuid)"
-  if (( i % 2 == 0 )); then tipo="DEBITO"; else tipo="CREDITO"; fi
-  valor="$(printf '%d.%02d' $(( (i % 90) + 1 )) $(( (i * 7) % 100 )))"
-  printf '%s,%s,%s\n' "$conta_id" "$tipo" "$valor" >> "$tmp_file"
+  conta_ids+=("$conta_id")
 
-  if [[ -n "$accounts_path" ]]; then
-    body="${body_template//\{\{id\}\}/$conta_id}"
+  if [[ -n "${SEED_ACCOUNTS_BODY_TEMPLATE:-}" || -n "${SEED_CREATE_ACCOUNTS:-}" ]]; then
+    body="${SEED_ACCOUNTS_BODY_TEMPLATE:-{\"id\":\"{{id}}\",\"nome\":\"{{name}}\",\"saldoInicialCentavos\":{{saldo}}}}"
+    body="${body//\{\{id\}\}/$conta_id}"
     body="${body//\{\{name\}\}/load-test-$i}"
+    body="${body//\{\{saldo\}\}/$saldo_inicial}"
     if ! curl -fsS --max-time 10 -o /dev/null -X POST "${api_base%/}${accounts_path}" \
       -H 'Content-Type: application/json' -d "$body"; then
       echo "AVISO: falha ao criar conta $conta_id via POST ${api_base%/}${accounts_path}" >&2
@@ -53,12 +71,20 @@ for i in $(seq 1 "$seed_count"); do
   fi
 done
 
+# 2) Escreve as transferencias como um ciclo fechado A->B->...->A.
+for i in $(seq 1 "$seed_count"); do
+  origem="${conta_ids[$((i - 1))]}"
+  destino="${conta_ids[$((i % seed_count))]}"
+  valor="$(valor_centavos "$i")"
+  printf '%s,%s,%s\n' "$origem" "$destino" "$valor" >> "$tmp_file"
+done
+
 mv "$tmp_file" "$data_file"
 trap - EXIT
 
-echo "==> CSV gerado: $data_file ($seed_count contas)"
-if [[ -z "$accounts_path" ]]; then
-  echo "AVISO: SEED_ACCOUNTS_PATH nao definido. Apenas o CSV foi gerado; garanta que as contas existam na API ou ajuste o arquivo antes do teste." >&2
+echo "==> CSV gerado: $data_file ($seed_count contas, $seed_count transferencias em ciclo)"
+if [[ -z "${SEED_CREATE_ACCOUNTS:-}" && -z "${SEED_ACCOUNTS_BODY_TEMPLATE:-}" ]]; then
+  echo "AVISO: SEED_CREATE_ACCOUNTS nao definido. Apenas o CSV foi gerado; garanta que as contas existam na API ou ajuste o arquivo antes do teste." >&2
 elif (( seed_failures > 0 )); then
   echo "==> Seed concluido com $seed_failures falha(s) ao chamar a API." >&2
   exit 1
