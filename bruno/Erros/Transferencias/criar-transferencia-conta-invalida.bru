@@ -1,0 +1,39 @@
+meta {
+  name: Transferencia - conta invalida
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/transferencias
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+  X-Idempotency-Key: {{idempotencyKey}}
+}
+
+body:json {
+  {
+    "contaOrigemId": "nao-e-um-uuid",
+    "contaDestinoId": "{{contaB}}",
+    "valorCentavos": 5000
+  }
+}
+
+docs {
+  Retorna 400 VALIDACAO: as contas de origem e destino devem ser UUIDs validos.
+}
+
+tests {
+  test("status 400", function() {
+    expect(res.status).to.equal(400);
+  });
+
+  test("codigo VALIDACAO", function() {
+    expect(res.body.codigo).to.equal("VALIDACAO");
+  });
+}

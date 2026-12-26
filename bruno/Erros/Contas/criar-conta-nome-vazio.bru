@@ -1,0 +1,38 @@
+meta {
+  name: Criar Conta - nome vazio
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/clientes
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+}
+
+body:json {
+  {
+    "id": "33333333-3333-3333-3333-333333333333",
+    "nome": "",
+    "saldoInicialCentavos": 100000
+  }
+}
+
+docs {
+  Retorna 400 VALIDACAO: o campo `nome` e obrigatorio (nao pode ser vazio).
+}
+
+tests {
+  test("status 400", function() {
+    expect(res.status).to.equal(400);
+  });
+
+  test("codigo VALIDACAO", function() {
+    expect(res.body.codigo).to.equal("VALIDACAO");
+  });
+}

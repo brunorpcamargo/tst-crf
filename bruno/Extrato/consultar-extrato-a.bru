@@ -1,0 +1,35 @@
+meta {
+  name: Extrato Conta A
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/mobile/v1/extrato/{{contaA}}?mes={{mes}}
+  body: none
+  auth: none
+}
+
+headers {
+  X-Correlation-Id: {{correlationId}}
+}
+
+docs {
+  O extrato vem do MongoDB (projeção pós-commit). O parâmetro `mes` é opcional
+  (formato yyyy-MM); sem ele, retorna os lançamentos mais recentes. Aguarde o
+  worker-movimentacoes processar a transferência para ver o débito aqui.
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("conta correta", function() {
+    expect(res.body.contaId).to.equal(bru.getVar("contaA"));
+  });
+
+  test("itens é array", function() {
+    expect(res.body.itens).to.be.an("array");
+  });
+}

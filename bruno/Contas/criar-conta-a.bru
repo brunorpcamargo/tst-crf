@@ -1,0 +1,38 @@
+meta {
+  name: Criar Conta A
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/clientes
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+}
+
+body:json {
+  {
+    "id": "{{contaA}}",
+    "nome": "Conta A",
+    "saldoInicialCentavos": 100000
+  }
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("conta criada", function() {
+    expect(res.body.criada).to.equal(true);
+  });
+
+  test("saldo inicial", function() {
+    expect(res.body.saldoCentavos).to.equal(100000);
+  });
+}

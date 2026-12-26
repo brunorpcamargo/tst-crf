@@ -3,5 +3,7 @@
     <ProjectReference Include="..\Ledger.Infrastructure\Ledger.Infrastructure.csproj" />
     <PackageReference Include="Grpc.Net.Client" />
     <PackageReference Include="Ledger.Contracts" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
   </ItemGroup>
 </Project>

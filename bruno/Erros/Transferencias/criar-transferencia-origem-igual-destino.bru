@@ -1,0 +1,39 @@
+meta {
+  name: Transferencia - origem igual destino
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/transferencias
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+  X-Idempotency-Key: {{idempotencyKey}}
+}
+
+body:json {
+  {
+    "contaOrigemId": "{{contaA}}",
+    "contaDestinoId": "{{contaA}}",
+    "valorCentavos": 5000
+  }
+}
+
+docs {
+  Retorna 400 VALIDACAO: conta de origem e destino devem ser diferentes.
+}
+
+tests {
+  test("status 400", function() {
+    expect(res.status).to.equal(400);
+  });
+
+  test("codigo VALIDACAO", function() {
+    expect(res.body.codigo).to.equal("VALIDACAO");
+  });
+}

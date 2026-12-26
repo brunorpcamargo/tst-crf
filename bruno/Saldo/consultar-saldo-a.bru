@@ -1,0 +1,29 @@
+meta {
+  name: Saldo Conta A
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/mobile/v1/saldo/{{contaA}}
+  body: none
+  auth: none
+}
+
+headers {
+  X-Correlation-Id: {{correlationId}}
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("conta correta", function() {
+    expect(res.body.contaId).to.equal(bru.getVar("contaA"));
+  });
+
+  test("saldo numerico", function() {
+    expect(res.body.saldoCentavos).to.be.a("number");
+  });
+}

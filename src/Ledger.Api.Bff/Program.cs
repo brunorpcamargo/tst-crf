@@ -10,12 +10,14 @@ using Ledger.Contracts.V1;
 using Ledger.Infrastructure.Logging;
 using Ledger.Infrastructure.Options;
 using Ledger.Infrastructure.Resilience;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddLedgerSerilog();
 
 builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
 
 builder.Services.AddOptions<ResilienceOptions>()
     .BindConfiguration(ResilienceOptions.SectionName)
@@ -82,6 +84,9 @@ app.MapCriarConta();
 app.MapTransferencias();
 app.MapSaldo();
 app.MapExtrato();
+
+app.MapOpenApi();
+app.MapScalarApiReference("/docs", options => options.WithTitle("Ledger BFF"));
 
 app.Run();
 

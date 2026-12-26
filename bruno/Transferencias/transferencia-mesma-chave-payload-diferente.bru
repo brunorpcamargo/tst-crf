@@ -1,0 +1,42 @@
+meta {
+  name: Transferência - mesma chave, payload diferente
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/transferencias
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+  X-Idempotency-Key: {{idempotencyKey}}
+}
+
+body:json {
+  {
+    "contaOrigemId": "{{contaA}}",
+    "contaDestinoId": "{{contaB}}",
+    "valorCentavos": 9999
+  }
+}
+
+docs {
+  Comportamento do BFF com a MESMA chave e payload DIFERENTE: o BFF retorna 202
+  com o operationId ORIGINAL (o primeiro envio vence; o novo payload é ignorado
+  na submissão). O 409 IDEMPOTENCY_CONFLICT (payload divergente) existe apenas na
+  API principal (/api/v1/movimentacoes), não no BFF.
+}
+
+tests {
+  test("status 202", function() {
+    expect(res.status).to.equal(202);
+  });
+
+  test("mantém o operationId original", function() {
+    expect(res.body.operationId).to.equal(bru.getVar("operationId"));
+  });
+}

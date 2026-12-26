@@ -1,0 +1,29 @@
+meta {
+  name: Status Transferencia - id invalido
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{baseUrl}}/mobile/v1/transferencias/nao-e-um-uuid
+  body: none
+  auth: none
+}
+
+headers {
+  X-Correlation-Id: {{correlationId}}
+}
+
+docs {
+  Retorna 400 VALIDACAO: o `id` deve ser um UUID valido.
+}
+
+tests {
+  test("status 400", function() {
+    expect(res.status).to.equal(400);
+  });
+
+  test("codigo VALIDACAO", function() {
+    expect(res.body.codigo).to.equal("VALIDACAO");
+  });
+}

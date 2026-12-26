@@ -1,0 +1,38 @@
+meta {
+  name: Criar Conta - saldo negativo
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/clientes
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+}
+
+body:json {
+  {
+    "id": "44444444-4444-4444-4444-444444444444",
+    "nome": "Conta Negativa",
+    "saldoInicialCentavos": -1
+  }
+}
+
+docs {
+  Retorna 400 VALIDACAO: `saldoInicialCentavos` nao pode ser negativo.
+}
+
+tests {
+  test("status 400", function() {
+    expect(res.status).to.equal(400);
+  });
+
+  test("codigo VALIDACAO", function() {
+    expect(res.body.codigo).to.equal("VALIDACAO");
+  });
+}

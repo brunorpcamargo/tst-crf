@@ -1,0 +1,41 @@
+meta {
+  name: Transferência Idempotente (mesma chave + payload)
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/transferencias
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+  X-Idempotency-Key: {{idempotencyKey}}
+}
+
+body:json {
+  {
+    "contaOrigemId": "{{contaA}}",
+    "contaDestinoId": "{{contaB}}",
+    "valorCentavos": 5000
+  }
+}
+
+docs {
+  Idempotência: reenviar a MESMA X-Idempotency-Key com o MESMO payload retorna
+  202 com o MESMO operationId (nenhum novo débito/crédito). Execute esta
+  requisição APÓS "Criar Transferência (A -> B)" (que captura o operationId).
+}
+
+tests {
+  test("status 202", function() {
+    expect(res.status).to.equal(202);
+  });
+
+  test("mesmo operationId (idempotente)", function() {
+    expect(res.body.operationId).to.equal(bru.getVar("operationId"));
+  });
+}

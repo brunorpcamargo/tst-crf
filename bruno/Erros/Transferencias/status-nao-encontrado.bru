@@ -1,0 +1,29 @@
+meta {
+  name: Status Transferencia - nao encontrada
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{baseUrl}}/mobile/v1/transferencias/99999999-9999-9999-9999-999999999999
+  body: none
+  auth: none
+}
+
+headers {
+  X-Correlation-Id: {{correlationId}}
+}
+
+docs {
+  Retorna 404 MOVIMENTACAO_NAO_ENCONTRADA: operationId inexistente.
+}
+
+tests {
+  test("status 404", function() {
+    expect(res.status).to.equal(404);
+  });
+
+  test("codigo MOVIMENTACAO_NAO_ENCONTRADA", function() {
+    expect(res.body.codigo).to.equal("MOVIMENTACAO_NAO_ENCONTRADA");
+  });
+}

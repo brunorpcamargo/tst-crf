@@ -1,5 +1,6 @@
 Desconsiderar recursos de nuvens públicas (blocker,vault,network)
 Descondiderar segurança em transito e em repousto (TDE, SSL)
+Desconsiderar autorização/autenticação (Cognito, Keycloak,  EntraId)
 Desconsiderar alarmistica/observabilidade (Grafana, DataDog, Elasticsearch)
 Desconsiderar gateway (ddos, e demais recursos de roteamento, loadbalancer)
 Desconsiderar Iac (Terraform)

@@ -1,0 +1,29 @@
+meta {
+  name: Saldo - conta inexistente
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{baseUrl}}/mobile/v1/saldo/99999999-9999-9999-9999-999999999999
+  body: none
+  auth: none
+}
+
+headers {
+  X-Correlation-Id: {{correlationId}}
+}
+
+docs {
+  Retorna 404 CONTA_NAO_ENCONTRADA: conta nao existe no backend.
+}
+
+tests {
+  test("status 404", function() {
+    expect(res.status).to.equal(404);
+  });
+
+  test("codigo CONTA_NAO_ENCONTRADA", function() {
+    expect(res.body.codigo).to.equal("CONTA_NAO_ENCONTRADA");
+  });
+}

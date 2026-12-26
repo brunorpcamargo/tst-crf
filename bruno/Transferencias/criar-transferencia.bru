@@ -1,0 +1,49 @@
+meta {
+  name: Criar Transferência (A -> B)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/transferencias
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+  X-Idempotency-Key: {{idempotencyKey}}
+}
+
+body:json {
+  {
+    "contaOrigemId": "{{contaA}}",
+    "contaDestinoId": "{{contaB}}",
+    "valorCentavos": 5000
+  }
+}
+
+docs {
+  A transferência é assíncrona: o BFF responde 202 e o worker-movimentacoes
+  processa em seguida. Reenviar com a MESMA X-Idempotency-Key retorna o mesmo
+  operationId (não duplica); troque a chave para criar uma nova transferência.
+}
+
+tests {
+  test("status 202", function() {
+    expect(res.status).to.equal(202);
+  });
+
+  test("operationId presente", function() {
+    expect(res.body.operationId).to.be.a("string").and.not.empty;
+  });
+
+  test("status aceito", function() {
+    expect(res.body.status).to.equal("Pendente");
+  });
+
+  test("captura operationId", function() {
+    bru.setVar("operationId", res.body.operationId);
+  });
+}

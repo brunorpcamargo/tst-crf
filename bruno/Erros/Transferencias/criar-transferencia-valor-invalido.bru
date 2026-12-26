@@ -1,0 +1,39 @@
+meta {
+  name: Transferencia - valor invalido
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{baseUrl}}/mobile/v1/transferencias
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-Correlation-Id: {{correlationId}}
+  X-Idempotency-Key: {{idempotencyKey}}
+}
+
+body:json {
+  {
+    "contaOrigemId": "{{contaA}}",
+    "contaDestinoId": "{{contaB}}",
+    "valorCentavos": 0
+  }
+}
+
+docs {
+  Retorna 400 VALIDACAO: `valorCentavos` deve ser maior que zero.
+}
+
+tests {
+  test("status 400", function() {
+    expect(res.status).to.equal(400);
+  });
+
+  test("codigo VALIDACAO", function() {
+    expect(res.body.codigo).to.equal("VALIDACAO");
+  });
+}
