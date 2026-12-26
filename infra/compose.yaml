@@ -127,7 +127,7 @@ services:
           cpus: "0.5"
 
   mongodb:
-    image: mongo:7
+    image: mongo:8
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-ledger}
@@ -153,7 +153,8 @@ services:
 
   # Object storage S3-compativel para as tabelas Delta Lake do extrato mensal.
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
+    user: "0"
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -164,12 +165,6 @@ services:
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - minio_data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-      start_period: 5s
     networks:
       - backend
     logging: *default-logging
@@ -179,12 +174,28 @@ services:
           memory: 512M
           cpus: "1.0"
 
-  # Cria o bucket do Delta Lake (idempotente) na subida das dependencias.
-  minio-init:
-    image: minio/mc:latest
+  # Aguarda o MinIO ficar pronto. A imagem Chainguard do minio e distroless
+  # (sem curl/wget/shell), entao a prontidao e verificada via `mc ready`.
+  minio-wait:
+    image: cgr.dev/chainguard/minio-client:latest
     depends_on:
       minio:
-        condition: service_healthy
+        condition: service_started
+    environment:
+      MC_HOST_local: "http://${MINIO_ROOT_USER:-ledger}:${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD em infra/.env}@minio:9000"
+    entrypoint: ["mc"]
+    command: ["ready", "local"]
+    restart: "no"
+    networks:
+      - backend
+    logging: *default-logging
+
+  # Cria o bucket do Delta Lake (idempotente) na subida das dependencias.
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest
+    depends_on:
+      minio-wait:
+        condition: service_completed_successfully
     environment:
       MC_HOST_local: "http://${MINIO_ROOT_USER:-ledger}:${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD em infra/.env}@minio:9000"
     entrypoint: ["mc"]
@@ -390,8 +401,6 @@ services:
     working_dir: /dbt
     command: ["build", "--profiles-dir", "/dbt", "--project-dir", "/dbt"]
     depends_on:
-      minio:
-        condition: service_healthy
       minio-init:
         condition: service_completed_successfully
     tmpfs:

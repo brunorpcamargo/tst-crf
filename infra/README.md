@@ -64,17 +64,18 @@ Sem `src/` populado, apenas `make deps` e `make config` funcionam; `make up` fal
 | `postgres` | padrao | `postgres:17-alpine` | `${POSTGRES_PORT:-5432}` | — |
 | `rabbitmq` | padrao | `rabbitmq:4-management-alpine` | `${RABBITMQ_PORT:-5672}`, `${RABBITMQ_MANAGEMENT_PORT:-15672}` (UI) | — |
 | `redis` | padrao | `redis:7-alpine` | `${REDIS_PORT:-6379}` | — |
-| `mongodb` | padrao | `mongo:7` | `${MONGO_PORT:-27017}` | — |
-| `minio` | padrao | `minio/minio:latest` | `${MINIO_PORT:-9000}` (S3), `${MINIO_CONSOLE_PORT:-9001}` (console) | — |
-| `minio-init` | padrao | `minio/mc:latest` | — | `minio` healthy; cria o bucket `${DELTA_BUCKET:-ledger-delta}` e encerra |
+| `mongodb` | padrao | `mongo:8` | `${MONGO_PORT:-27017}` | — |
+| `minio` | padrao | `cgr.dev/chainguard/minio:latest` | `${MINIO_PORT:-9000}` (S3), `${MINIO_CONSOLE_PORT:-9001}` (console) | — |
+| `minio-wait` | padrao | `cgr.dev/chainguard/minio-client:latest` | — | `minio` started; aguarda prontidao via `mc ready` e encerra |
+| `minio-init` | padrao | `cgr.dev/chainguard/minio-client:latest` | — | `minio-wait` concluido; cria o bucket `${DELTA_BUCKET:-ledger-delta}` e encerra |
 | `api` | `app` | `docker/dotnet/Dockerfile` | `${API_PORT:-8080}` | postgres, rabbitmq, redis, mongodb healthy |
 | `bff` | `app` | `docker/dotnet/Dockerfile` | `${BFF_PORT:-8083}` | worker-movimentacoes healthy (via gRPC `:8082`) |
 | `worker-movimentacoes` (réplicas: `WORKER_MOVIMENTACOES_REPLICAS`) | `app` | `docker/dotnet/Dockerfile` | — (gRPC interno `:8082`) | postgres, rabbitmq, redis, mongodb healthy |
 | `worker-outbox` (réplicas: `WORKER_OUTBOX_REPLICAS`) | `app` | `docker/dotnet/Dockerfile` | — (gRPC interno `:8082`) | mongodb, rabbitmq healthy |
-| `dbt` | `analytics` | `docker/dbt/Dockerfile` | — | minio healthy, minio-init concluido com sucesso |
+| `dbt` | `analytics` | `docker/dbt/Dockerfile` | — | minio-init concluido com sucesso |
 | `jmeter` | `loadtest` | `${JMETER_IMAGE:-alpine/jmeter:5.6.3}` | — | `api` healthy |
 
-- `make up` usa `--profile app` (1 API + 2 workers). `docker compose up -d` sem profile sobe as dependências (`postgres`, `rabbitmq`, `redis`, `mongodb`, `minio`, `minio-init`).
+- `make up` usa `--profile app` (1 API + 2 workers). `docker compose up -d` sem profile sobe as dependências (`postgres`, `rabbitmq`, `redis`, `mongodb`, `minio`, `minio-wait`, `minio-init`).
 - Defaults já produzem **2 workers** (1 `worker-movimentacoes` + 1 `worker-outbox`); `WORKER_*_REPLICAS` aumenta cada papel independentemente.
 - Credenciais e nomes de banco/vhost/bucket vêm de `infra/.env`; o `.env` é ignorado pelo Git.
 - Volumes nomeados: `pgdata`, `rabbitmq_data`, `redis_data`, `mongo_data`, `minio_data`, `dbt_data`. `make reset` remove tudo (`down -v`).
