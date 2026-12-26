@@ -10,8 +10,8 @@ require_cmd curl
 ensure_env_file
 
 api_port="$(read_env_var API_PORT 8080)"
-expected_ledger="$(read_env_var WORKER_LEDGER_REPLICAS 1)"
-expected_projection="$(read_env_var WORKER_PROJECTION_REPLICAS 1)"
+expected_movimentacoes="$(read_env_var WORKER_MOVIMENTACOES_REPLICAS 1)"
+expected_outbox="$(read_env_var WORKER_OUTBOX_REPLICAS 1)"
 
 failures=0
 
@@ -54,9 +54,23 @@ echo "==> Verificando stack (perfil app)"
 check_service postgres 1
 check_service rabbitmq 1
 check_service redis 1
+check_service mongodb 1
+check_service minio 1
 check_service api 1
-check_service worker-ledger "$expected_ledger"
-check_service worker-projection "$expected_projection"
+check_service worker-movimentacoes "$expected_movimentacoes"
+check_service worker-outbox "$expected_outbox"
+
+minio_init_id="$(compose --profile app ps -a -q minio-init 2>/dev/null | head -n 1 || true)"
+if [[ -n "$minio_init_id" ]]; then
+  minio_init_exit="$(docker inspect -f '{{.State.ExitCode}}' "$minio_init_id" 2>/dev/null || echo unknown)"
+  if [[ "$minio_init_exit" == "0" ]]; then
+    echo "[OK] minio-init: bucket Delta criado/verificado"
+  else
+    fail "minio-init: exit code '$minio_init_exit' (esperado 0)"
+  fi
+else
+  fail "minio-init: container de inicializacao do bucket nao encontrado"
+fi
 
 echo "==> Verificando GET http://127.0.0.1:${api_port}/health"
 if curl -fsS --max-time 5 "http://127.0.0.1:${api_port}/health" >/dev/null; then

@@ -10,6 +10,11 @@ infra/.env.*
 !infra/.env.example
 infra/jmeter/results
 infra/jmeter/data/contas.csv
+infra/dbt/target
+infra/dbt/logs
+infra/dbt/dbt_packages
+infra/dbt/*.duckdb
+infra/dbt/*.duckdb.wal
 
 # Saidas de build .NET
 **/bin

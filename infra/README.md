@@ -1,104 +1,148 @@
 # Infra local — Ledger
 
-Estrutura de subida local via Docker Compose: **1 API**, **2 workers de papéis distintos** (`worker-ledger` e `worker-projection`, ambos escaláveis), **PostgreSQL**, **RabbitMQ**, **Redis** e **JMeter** para testes de stress.
+Estrutura de subida local via Docker Compose: **1 API**, **2 workers de papéis distintos** (`worker-movimentacoes` e `worker-outbox`, ambos escaláveis), **PostgreSQL**, **RabbitMQ**, **Redis**, **MongoDB**, **MinIO** (Delta Lake), **dbt** e **JMeter** para testes de stress.
 
-> Nada aqui depende de nuvem, Terraform ou Kubernetes: tudo roda em containers locais, com portas publicadas apenas em `127.0.0.1`.
+> Nada aqui depende de nuvem, Terraform ou Kubernetes: tudo roda em containers locais, com portas publicadas apenas em `127.0.0.1`. Itens fora de escopo em `docs/contexto.md` (TLS/TDE, observabilidade, gateway/DDoS/LB, CI/CD, CDC/streaming/fanout, Blue/Green-Canary) não fazem parte desta infra.
 
 ## Estrutura
 
 ```
 infra/
-├── compose.yaml                     # stack completa (profiles: app, loadtest)
+├── compose.yaml                     # stack completa (profiles: app, analytics, loadtest)
 ├── .env.example                     # variaveis de ambiente (copiar para .env)
 ├── Makefile                         # atalhos de operacao
 ├── docker/
 │   ├── dotnet/Dockerfile            # imagem unica para API e workers (ARG PROJECT/ASSEMBLY_NAME)
+│   ├── dbt/Dockerfile               # runner dbt + DuckDB (extensoes delta/httpfs)
 │   ├── postgres/init/01-init.sql    # init do banco (roda so na primeira subida do volume)
 │   ├── rabbitmq/rabbitmq.conf       # configuracao do broker
 │   └── redis/redis.conf             # appendonly, sem eviccao silenciosa
+├── dbt/
+│   ├── dbt_project.yml              # projeto dbt do extrato historico (mes anterior)
+│   ├── profiles.yml                 # DuckDB + Delta/S3 apontando para o MinIO
+│   ├── requirements.txt             # dbt-duckdb/duckdb fixados
+│   └── models/staging/              # modelos que leem a tabela Delta (DELTA_EXTRATO_URI)
 ├── jmeter/
 │   ├── stress-test.jmx              # plano de teste de stress (non-GUI)
 │   ├── user.properties              # formato do .jtl e relatorio HTML
-│   ├── data/contas.csv.example      # massa de contas (copia gerada em data/contas.csv)
+│   ├── data/contas.csv.example      # 10 contas de exemplo (copia gerada em data/contas.csv)
 │   └── results/                     # resultados por execucao (gitignored)
 └── scripts/
     ├── lib.sh                       # funcoes compartilhadas
-    ├── smoke-test.sh                # valida containers, replicas e health da API
+    ├── smoke-test.sh                # valida containers, replicas, bucket Delta e health da API
     ├── seed-load-test-data.sh       # gera CSV de contas e opcionalmente cria via API
     └── run-stress-test.sh           # wrapper de execucao do JMeter
 ```
 
-O `.dockerignore` na raiz do repositorio impede que `.env`, resultados do JMeter e artefatos locais entrem no contexto de build.
+O `.dockerignore` na raiz do repositorio impede que `.env`, resultados do JMeter, artefatos do dbt e artefatos de build entrem no contexto de build.
 
 ## Pre-requisitos
 
 - Docker Engine com plugin `docker compose` (v2)
 - `make`, `bash`, `curl`
 - Projetos .NET em `src/` (a pasta esta vazia neste momento; veja [Projetos .NET](#projetos-net))
+- Acesso de rede no build apenas para baixar imagens/pacotes (inclusive as extensoes `delta`/`httpfs` do DuckDB no build da imagem `dbt`)
 
 ## Inicio rapido
 
 ```bash
 cd infra
 make env          # cria infra/.env a partir de .env.example
-# edite infra/.env (senhas, caminhos dos .csproj, replicas, portas)
+# edite infra/.env (senhas, caminhos dos .csproj, replicas, portas, MinIO, dbt)
 make config       # opcional: valida/renderiza o compose
-make deps         # sobe apenas postgres, rabbitmq e redis (funciona sem o codigo .NET)
+make deps         # sobe as dependencias (postgres, rabbitmq, redis, mongodb, minio + bucket Delta)
 make up           # build + sobe API e workers (perfil app)
-make smoke        # valida containers saudaveis e GET /health da API
+make smoke        # valida containers saudaveis, replicas e GET /health da API
 ```
 
 Sem `src/` populado, apenas `make deps` e `make config` funcionam; `make up` falha no build com mensagem indicando o `.csproj` ausente.
 
 ## Servicos
 
-| Servico | Profile | Portas no host (`127.0.0.1`) | Dependencias |
-|---|---|---|---|
-| `postgres` (`postgres:17-alpine`) | padrao | `${POSTGRES_PORT:-5432}` | — |
-| `rabbitmq` (`rabbitmq:4-management-alpine`) | padrao | `${RABBITMQ_PORT:-5672}`, `${RABBITMQ_MANAGEMENT_PORT:-15672}` (UI) | — |
-| `redis` (`redis:7-alpine`) | padrao | `${REDIS_PORT:-6379}` | — |
-| `api` | `app` | `${API_PORT:-8080}` | postgres, rabbitmq, redis healthy |
-| `worker-ledger` (réplicas: `WORKER_LEDGER_REPLICAS`) | `app` | — | postgres, rabbitmq, redis healthy |
-| `worker-projection` (réplicas: `WORKER_PROJECTION_REPLICAS`) | `app` | — | postgres, rabbitmq, redis healthy |
-| `jmeter` | `loadtest` | — | `api` healthy |
+| Servico | Profile | Imagem / build | Portas no host (`127.0.0.1`) | Dependencias |
+|---|---|---|---|---|
+| `postgres` | padrao | `postgres:17-alpine` | `${POSTGRES_PORT:-5432}` | — |
+| `rabbitmq` | padrao | `rabbitmq:4-management-alpine` | `${RABBITMQ_PORT:-5672}`, `${RABBITMQ_MANAGEMENT_PORT:-15672}` (UI) | — |
+| `redis` | padrao | `redis:7-alpine` | `${REDIS_PORT:-6379}` | — |
+| `mongodb` | padrao | `mongo:7` | `${MONGO_PORT:-27017}` | — |
+| `minio` | padrao | `minio/minio:latest` | `${MINIO_PORT:-9000}` (S3), `${MINIO_CONSOLE_PORT:-9001}` (console) | — |
+| `minio-init` | padrao | `minio/mc:latest` | — | `minio` healthy; cria o bucket `${DELTA_BUCKET:-ledger-delta}` e encerra |
+| `api` | `app` | `docker/dotnet/Dockerfile` | `${API_PORT:-8080}` | postgres, rabbitmq, redis, mongodb healthy |
+| `worker-movimentacoes` (réplicas: `WORKER_MOVIMENTACOES_REPLICAS`) | `app` | `docker/dotnet/Dockerfile` | — (gRPC interno `:8082`) | postgres, rabbitmq, redis, mongodb healthy |
+| `worker-outbox` (réplicas: `WORKER_OUTBOX_REPLICAS`) | `app` | `docker/dotnet/Dockerfile` | — (gRPC interno `:8082`) | mongodb, rabbitmq healthy |
+| `dbt` | `analytics` | `docker/dbt/Dockerfile` | — | minio healthy, minio-init concluido com sucesso |
+| `jmeter` | `loadtest` | `${JMETER_IMAGE:-alpine/jmeter:5.6.3}` | — | `api` healthy |
 
-- `make up` usa `--profile app` (1 API + workers). `docker compose up -d` sem profile sobe só as dependências.
-- Defaults já produzem **2 workers** (1 `worker-ledger` + 1 `worker-projection`); `WORKER_*_REPLICAS` aumenta cada papel independentemente.
-- Credenciais e nomes de banco/vhost vêm de `infra/.env`; o `.env` é ignorado pelo Git.
-- Volumes nomeados: `pgdata`, `rabbitmq_data`, `redis_data`. `make reset` remove tudo (`down -v`).
+- `make up` usa `--profile app` (1 API + 2 workers). `docker compose up -d` sem profile sobe as dependências (`postgres`, `rabbitmq`, `redis`, `mongodb`, `minio`, `minio-init`).
+- Defaults já produzem **2 workers** (1 `worker-movimentacoes` + 1 `worker-outbox`); `WORKER_*_REPLICAS` aumenta cada papel independentemente.
+- Credenciais e nomes de banco/vhost/bucket vêm de `infra/.env`; o `.env` é ignorado pelo Git.
+- Volumes nomeados: `pgdata`, `rabbitmq_data`, `redis_data`, `mongo_data`, `minio_data`, `dbt_data`. `make reset` remove tudo (`down -v`).
 - Configs de Redis (`appendonly`, `noeviction`) e RabbitMQ (`rabbitmq.conf`) estão versionadas em `docker/`.
 - Filas/exchanges são declaradas pela aplicação na inicialização (topologia por papel); a infra não pré-declara filas para evitar divergência de contrato.
+- O bucket Delta é criado de forma idempotente pelo `minio-init` (`mc mb --ignore-existing`).
 
-### Projetos .NET
+### Dados e mensageria
+
+| Componente | Papel na arquitetura |
+|---|---|
+| PostgreSQL (`postgres`) | Fonte da verdade do saldo; transações ACID de débito/crédito/lançamento executadas pelo `worker-movimentacoes` |
+| Redis (`redis`) | Cache de idempotência (assinatura/hash da mensagem, TTL default 1h via `IDEMPOTENCY_HASH_TTL_HOURS`) |
+| MongoDB (`mongodb`) | Outbox (`MONGO_OUTBOX_DB`, coleção `MONGO_OUTBOX_COLLECTION`) e extrato NoSQL (`MONGO_EXTRATO_DB`, coleção `MONGO_EXTRATO_COLLECTION`) |
+| RabbitMQ (`rabbitmq`) | Mensageria assíncrona entre `worker-outbox` e `worker-movimentacoes` com propagação de `correlationId`/`traceId` |
+| MinIO (`minio`) + Delta + dbt (`dbt`) | Extrato do mês anterior em tabelas Delta no bucket `DELTA_BUCKET`, modelado pelo dbt em `dbt_data` (DuckDB), isolado dos bancos operacionais e sem CDC/streaming/fanout |
+
+## Projetos .NET
 
 A imagem `docker/dotnet/Dockerfile` é multi-stage e parametrizada por serviço:
 
 | Servico | Build arg `PROJECT` (default) | Build arg `ASSEMBLY_NAME` (default) | URL interna |
 |---|---|---|---|
-| `api` | `src/Ledger.Api/Ledger.Api.csproj` | `Ledger.Api.dll` | `:8080` |
-| `worker-ledger` | `src/Ledger.Worker.Ledger/Ledger.Worker.Ledger.csproj` | `Ledger.Worker.Ledger.dll` | `:8081` (health) |
-| `worker-projection` | `src/Ledger.Worker.Projection/Ledger.Worker.Projection.csproj` | `Ledger.Worker.Projection.dll` | `:8081` (health) |
+| `api` | `src/Ledger.Api/Ledger.Api.csproj` | `Ledger.Api.dll` | `:8080` (HTTP) e `:8082` (gRPC) |
+| `worker-movimentacoes` | `src/Ledger.Worker.Movimentacoes/Ledger.Worker.Movimentacoes.csproj` | `Ledger.Worker.Movimentacoes.dll` | `:8081` (health) e `:8082` (gRPC) |
+| `worker-outbox` | `src/Ledger.Worker.Outbox/Ledger.Worker.Outbox.csproj` | `Ledger.Worker.Outbox.dll` | `:8081` (health) e `:8082` (gRPC) |
 
-Ajuste `API_PROJECT`, `WORKER_*_PROJECT`, `API_ASSEMBLY_NAME`, `WORKER_*_ASSEMBLY_NAME` no `.env` se os nomes/caminhos forem outros. Para adicionar um novo worker de outro papel: crie o `.csproj`, adicione um bloco de serviço no `compose.yaml` com o mesmo Dockerfile/Dockerfile args (e `profiles: ["app"]`), sem duplicar imagem.
+Ajuste `API_PROJECT`, `WORKER_MOVIMENTACOES_PROJECT`, `WORKER_OUTBOX_PROJECT`, `API_ASSEMBLY_NAME`, `WORKER_MOVIMENTACOES_ASSEMBLY_NAME` e `WORKER_OUTBOX_ASSEMBLY_NAME` no `.env` se os nomes/caminhos forem outros. O pacote `Contracts` (NuGet) concentra DTOs, eventos e contratos gRPC compartilhados pelo monorepo. Para adicionar um novo worker de outro papel: crie o `.csproj`, adicione um bloco de serviço no `compose.yaml` com o mesmo Dockerfile/build args (e `profiles: ["app"]`), sem duplicar imagem.
 
-Contrato de infraestrutura esperado pela aplicação:
+Contrato de infraestrutura esperado pela aplicação (`x-app-env` no `compose.yaml`):
 
-- **Variáveis de ambiente** (já injetadas pelo compose):
-  - `ConnectionStrings__Postgres` (Npgsql) e `ConnectionStrings__Redis` (StackExchange.Redis)
+- **Variáveis de ambiente** (já injetadas pelo compose; todas sobrescrevíveis em `infra/.env`):
+  - `ConnectionStrings__Postgres` (Npgsql), `ConnectionStrings__Redis` (StackExchange.Redis) e `ConnectionStrings__Mongo` (MongoDB)
+  - `Mongo__OutboxDatabase`, `Mongo__OutboxCollection`, `Mongo__ExtratoDatabase`, `Mongo__ExtratoCollection`
   - `RabbitMQ__Host`, `RabbitMQ__Port`, `RabbitMQ__VirtualHost`, `RabbitMQ__Username`, `RabbitMQ__Password`
-  - `WORKER_ROLE` (`ledger` ou `projection`), `WORKER_CONCURRENCY`, `WORKER_PREFETCH`
+  - `Grpc__Port` (default `8082`; chamadas internas entre serviços restritas a gRPC, usando contratos em `Contracts`)
+  - `Idempotency__HashTtlHours` (default `1`)
+  - `Resilience__TimeoutSeconds`, `Resilience__Retry__MaxAttempts`, `Resilience__Retry__BaseDelayMs`, `Resilience__Retry__BackoffMultiplier`
+  - `Resilience__CircuitBreaker__FailureRatio`, `Resilience__CircuitBreaker__MinimumThroughput`, `Resilience__CircuitBreaker__BreakDurationSeconds`
+  - `RateLimiting__PermitLimitPerSecond` (default `200`, teto do pico)
+  - `Outbox__BatchSize`, `Outbox__PollIntervalMs`, `Outbox__MaxAttempts`
+  - `WORKER_ROLE` (`movimentacoes` ou `outbox`), `WORKER_CONCURRENCY`, `WORKER_PREFETCH`
 - **Health endpoints**:
   - API: `GET /health` em `http://+:8080` (usado pelo healthcheck do container e pelo `smoke`).
   - Workers: `GET /health/ready` em `http://+:8081` (usado pelo healthcheck do container); recomenda-se também `/health/live`. O healthcheck usa `curl`, já instalado na imagem runtime.
+- **Comunicação interna**: apenas gRPC na porta interna `8082` (`Grpc__Port`); nenhuma porta gRPC é publicada no host. A API publica somente HTTP `8080` em `127.0.0.1` para o JMeter/testes locais.
 - **Shutdown gracioso**: workers têm `stop_grace_period: 45s` para terminar o processamento e dar ack. O entrypoint executa `dotnet` como PID 1 (`exec`), repassando `SIGTERM`.
 - **Seguranca local**: containers da aplicação rodam como usuário não-root (`1654`), filesystem root read-only (com `/tmp` em `tmpfs`, `HOME=/tmp`), `no-new-privileges: true`; sem portas publicadas para workers.
 
 ## Escala dos workers
 
-- Pelo `.env` (persistente): ajuste `WORKER_LEDGER_REPLICAS` / `WORKER_PROJECTION_REPLICAS` e rode `make up`.
-- Pontual: `make scale SERVICE=worker-projection REPLICAS=3`.
+- Pelo `.env` (persistente): ajuste `WORKER_MOVIMENTACOES_REPLICAS` / `WORKER_OUTBOX_REPLICAS` e rode `make up`.
+- Pontual: `make scale SERVICE=worker-outbox REPLICAS=3`.
 - Réplicas do mesmo papel compartilham a(s) fila(s) do RabbitMQ (competing consumers). A aplicação deve usar ack manual, idempotência e `prefetch` limitado (`WORKER_*_PREFETCH`) para distribuir bem a carga.
 - Não há `container_name` em API/workers para permitir escala; a API fica com 1 réplica fixa (porta publicada).
+
+## Delta Lake + dbt (extrato do mês anterior)
+
+O perfil `analytics` executa o runner `dbt` (imagem `docker/dbt/Dockerfile`) contra as tabelas Delta no MinIO. Ele **não acessa PostgreSQL nem MongoDB operacionais**: o job em lote de exportação do extrato do mês anterior (Extrato NoSQL → Delta) deve popular `DELTA_EXTRATO_URI` no bucket `DELTA_BUCKET` antes da execução, respeitando o recorte mensal e sem CDC/streaming/fanout.
+
+```bash
+make dbt                                           # dbt build no projeto infra/dbt
+DELTA_EXTRATO_URI=s3://ledger-delta/extrato/2026-11 make dbt
+docker compose --profile analytics run --rm dbt run --profiles-dir /dbt --project-dir /dbt
+```
+
+- `profiles.yml` usa DuckDB em `/data/analytics.duckdb` (volume `dbt_data`) e lê S3 via segredo apontando para `minio:9000` (`url_style: path`, sem TLS no ambiente local).
+- O modelo `stg_extrato_mes_anterior` faz `delta_scan()` em `DELTA_EXTRATO_URI`; os logs/target ficam em `/tmp/dbt` (fora do bind read-only do projeto).
+- A imagem pré-instala as extensões DuckDB `delta` e `httpfs` no build; o `minio-init` cria o bucket idempotentemente.
 
 ## JMeter — teste de stress
 
@@ -157,7 +201,7 @@ O plano `stress-test.jmx` contém:
 ### Massa de contas
 
 ```bash
-make seed                                              # gera 20 contas aleatorias em jmeter/data/contas.csv
+make seed                                              # gera 10 contas aleatorias em jmeter/data/contas.csv
 SEED_COUNT=100 make seed                               # quantidade customizada
 SEED_ACCOUNTS_PATH=/api/v1/clientes make seed          # alem do CSV, cria as contas via POST na API
 ```
@@ -169,8 +213,10 @@ Com `SEED_ACCOUNTS_PATH` definido, o script envia `POST ${SEED_API_BASE_URL:-htt
 ```bash
 make help
 make logs SERVICE=api
+make logs SERVICE=worker-outbox
 make ps
-make restart SERVICE=worker-projection
+make restart SERVICE=worker-movimentacoes
+make dbt
 make stress-clean
 make reset
 ```

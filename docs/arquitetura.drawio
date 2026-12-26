@@ -1,0 +1,541 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" modified="2026-12-26T12:00:00.000-03:00" agent="OpenCode" version="24.7.17" type="device" pages="2">
+  <diagram id="page-overview" name="Visão Geral">
+    <mxGraphModel dx="0" dy="0" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p1_title" value="Arquitetura — Desafio Financeiro" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=24;fontColor=#0F172A;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="16" width="900" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_sub" value="Alvo definido em docs/contexto.md · visão geral de componentes, fluxos e mapeamento com a infraestrutura atual" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=11;fontColor=#475569;" vertex="1" parent="1">
+          <mxGeometry x="40" y="56" width="1200" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_page" value="docs/arquitetura.drawio · página 1/2" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#64748B;align=right;" vertex="1" parent="1">
+          <mxGeometry x="1190" y="30" width="424" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_zone_load" value="CARGA / CLIENTE" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=#F8FAFC;strokeColor=#CBD5E1;dashed=1;dashPattern=6 4;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;fontSize=11;fontStyle=1;fontColor=#475569;" vertex="1" parent="1">
+          <mxGeometry x="40" y="105" width="255" height="825" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_zone_mono" value="MONOREPO — .NET (vertical slice)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=#F2F7FF;strokeColor=#93C5FD;dashed=1;dashPattern=6 4;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;fontSize=11;fontStyle=1;fontColor=#475569;" vertex="1" parent="1">
+          <mxGeometry x="320" y="105" width="450" height="825" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_zone_data" value="DADOS, MENSAGERIA E ANALYTICS" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=#F8FAFC;strokeColor=#CBD5E1;dashed=1;dashPattern=6 4;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;fontSize=11;fontStyle=1;fontColor=#475569;" vertex="1" parent="1">
+          <mxGeometry x="800" y="105" width="420" height="825" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_zone_right" value="MAPEAMENTO E ESCOPO" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=#F8FAFC;strokeColor=#CBD5E1;dashed=1;dashPattern=6 4;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;fontSize=11;fontStyle=1;fontColor=#475569;" vertex="1" parent="1">
+          <mxGeometry x="1245" y="105" width="369" height="825" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_jmeter" value="&lt;b&gt;JMeter&lt;/b&gt;&lt;br&gt;teste de carga&lt;br&gt;10–100 req/s&lt;br&gt;&lt;b&gt;pico 200 req/s&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#EAF2FF;strokeColor=#2563EB;strokeWidth=1.8;fontColor=#1E3A8A;fontSize=10.5;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="58" y="170" width="219" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_contas" value="&lt;b&gt;10 contas distintas&lt;/b&gt;&lt;br&gt;movimentações A → B&lt;br&gt;débito em A / crédito em B" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;fillColor=#F8FAFC;strokeColor=#94A3B8;strokeWidth=1.5;fontColor=#334155;fontSize=10;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=5;spacingBottom=5;" vertex="1" parent="1">
+          <mxGeometry x="58" y="330" width="219" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_headers" value="&lt;b&gt;Contrato da chamada&lt;/b&gt;&lt;br&gt;HTTP JSON&lt;br&gt;&lt;br&gt;&lt;b&gt;X-Correlation-Id&lt;/b&gt;&lt;br&gt;&lt;b&gt;X-Idempotency-Key&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;fillColor=#F8FAFC;strokeColor=#94A3B8;strokeWidth=1.5;fontColor=#334155;fontSize=10;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=5;spacingBottom=5;" vertex="1" parent="1">
+          <mxGeometry x="58" y="465" width="219" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_metas" value="&lt;b&gt;Metas de negócio&lt;/b&gt;&lt;br&gt;• sem duplicidade&lt;br&gt;• erro não afeta saldo / estorno&lt;br&gt;• saldo = PostgreSQL ACID&lt;br&gt;• extrato = banco não relacional&lt;br&gt;• mês anterior = Delta/dbt" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;fillColor=#F8FAFC;strokeColor=#94A3B8;strokeWidth=1.5;fontColor=#334155;fontSize=10;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=5;spacingBottom=5;" vertex="1" parent="1">
+          <mxGeometry x="58" y="630" width="219" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_contracts" value="&lt;b&gt;Contracts (NuGet)&lt;/b&gt;&lt;br&gt;DTOs · eventos · contratos gRPC&lt;br&gt;assinaturas (hash) e estruturas compartilhadas" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#F5F3FF;strokeColor=#7C3AED;strokeWidth=1.8;fontColor=#4C1D95;fontSize=10.5;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="348" y="160" width="394" height="88" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_api" value="&lt;b&gt;API (Vertical Slice)&lt;/b&gt;&lt;br&gt;• correlationId/traceId na entrada e propagação&lt;br&gt;• idempotência por assinatura/hash (TTL 1h)&lt;br&gt;• rate limit, timeout, retry, backoff e circuit breaker ajustáveis&lt;br&gt;• grava comandos/eventos na outbox e responde sem esperar processamento&lt;br&gt;• leituras: saldo no PostgreSQL · extrato no NoSQL/Delta" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#EAF2FF;strokeColor=#2563EB;strokeWidth=1.8;fontColor=#1E3A8A;fontSize=10.5;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=5;spacingBottom=5;" vertex="1" parent="1">
+          <mxGeometry x="348" y="290" width="394" height="185" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_woutbox" value="&lt;b&gt;Worker Outbox&lt;/b&gt;&lt;br&gt;• lê pendências no MongoDB&lt;br&gt;• publica no RabbitMQ com correlationId&lt;br&gt;• marca como enviado&lt;br&gt;• retry / backoff / circuit breaker ajustáveis" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#EAF2FF;strokeColor=#2563EB;strokeWidth=1.8;fontColor=#1E3A8A;fontSize=10.5;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=5;spacingBottom=5;" vertex="1" parent="1">
+          <mxGeometry x="348" y="520" width="394" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_wmov" value="&lt;b&gt;Worker Movimentações&lt;/b&gt;&lt;br&gt;• consome evento com idempotência&lt;br&gt;• transação ACID: débito A + crédito B + lançamento&lt;br&gt;• commit único ou rollback/estorno&lt;br&gt;• saldo só é sensibilizado após o commit&lt;br&gt;• grava extrato NoSQL após o commit" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#EAF2FF;strokeColor=#2563EB;strokeWidth=1.8;fontColor=#1E3A8A;fontSize=10.5;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=5;spacingBottom=5;" vertex="1" parent="1">
+          <mxGeometry x="348" y="685" width="394" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_grpc" value="&lt;b&gt;Regra:&lt;/b&gt; chamadas internas entre serviços somente via &lt;b&gt;gRPC&lt;/b&gt; · contratos em &lt;b&gt;Contracts&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#F5F3FF;strokeColor=#7C3AED;strokeWidth=1.5;fontColor=#4C1D95;fontSize=10;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="348" y="862" width="394" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_pg" value="&lt;b&gt;PostgreSQL — ACID&lt;/b&gt;&lt;br&gt;contas · saldos · lançamentos&lt;br&gt;&lt;i&gt;fonte da verdade do saldo&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="825" y="165" width="370" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_cache" value="&lt;b&gt;Redis / cache de hash&lt;/b&gt;&lt;br&gt;assinatura da mensagem · TTL 1h&lt;br&gt;consistência de idempotência" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="825" y="330" width="370" height="105" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_mongo" value="&lt;b&gt;MongoDB — Outbox&lt;/b&gt;&lt;br&gt;comando/evento pendente · hash&lt;br&gt;correlationId · status de envio" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="825" y="460" width="370" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_rabbit" value="&lt;b&gt;RabbitMQ&lt;/b&gt;&lt;br&gt;eventos entre outbox e worker de movimentações" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="825" y="605" width="370" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_extrato" value="&lt;b&gt;Extrato NoSQL&lt;/b&gt;&lt;br&gt;extratos e lançamentos por conta&lt;br&gt;escrita após commit · leitura pela API" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="825" y="720" width="370" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_extrato_note" value="Saldos nunca vêm do extrato: a fonte da verdade é o PostgreSQL ACID." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.5;fontColor=#64748B;align=center;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="830" y="868" width="360" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_delta" value="&lt;b&gt;Delta + dbt&lt;/b&gt;&lt;br&gt;extrato do mês anterior&lt;br&gt;job em lote isolado dos bancos operacionais&lt;br&gt;&lt;i&gt;sem CDC / streaming / fanout&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;align=center;verticalAlign=middle;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="1265" y="165" width="330" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_mapping" value="&lt;b&gt;Mapeamento com a infra/ atual&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;Já disponível em infra/&lt;/b&gt;&lt;br&gt;• PostgreSQL → contas, saldos e lançamentos&lt;br&gt;• Redis → cache de hash (TTL 1h)&lt;br&gt;• RabbitMQ → mensageria&lt;br&gt;• MongoDB → outbox + extrato NoSQL&lt;br&gt;• MinIO + dbt → Delta (mês anterior)&lt;br&gt;• worker-movimentacoes + worker-outbox&lt;br&gt;&lt;br&gt;&lt;b&gt;Incorporado / ajustado&lt;/b&gt;&lt;br&gt;• workers renomeados para o alvo&lt;br&gt;• gRPC, resiliência, limites e outbox (env)&lt;br&gt;• 10 contas e JMeter 10–100 req/s (pico 200)&lt;br&gt;&lt;br&gt;&lt;b&gt;A implementar em src/ (código)&lt;/b&gt;&lt;br&gt;• API, workers, Contracts (NuGet) e testes&lt;br&gt;• job em lote MongoDB → Delta" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;fillColor=#F8FAFC;strokeColor=#94A3B8;strokeWidth=1.5;fontColor=#334155;fontSize=10;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=5;spacingBottom=5;align=left;verticalAlign=top;fontSize=9.4;" vertex="1" parent="1">
+          <mxGeometry x="1265" y="320" width="330" height="345" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_outscope" value="&lt;b&gt;Fora de escopo (contexto.md)&lt;/b&gt;&lt;br&gt;&lt;br&gt;• nuvem pública: blocker, vault, network&lt;br&gt;• TLS / TDE (trânsito e repouso)&lt;br&gt;• observabilidade: Grafana, DataDog,&lt;br&gt;&amp;nbsp;&amp;nbsp;Elasticsearch&lt;br&gt;• gateway, DDoS, roteamento e load balancer&lt;br&gt;• IaC (Terraform)&lt;br&gt;• CI/CD (GitHub, DevOps, Bitbucket)&lt;br&gt;• paralelismo legado: CDC, streaming, fanout&lt;br&gt;• Blue/Green ou Canary" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;fillColor=#F8FAFC;strokeColor=#94A3B8;strokeWidth=1.5;fontColor=#334155;fontSize=10;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;spacingTop=5;spacingBottom=5;dashed=1;dashPattern=5 4;verticalAlign=top;fontSize=9.5;" vertex="1" parent="1">
+          <mxGeometry x="1265" y="680" width="330" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_panel" value="&lt;b&gt;FLUXOS PRINCIPAIS&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=4;fillColor=#FFFFFF;strokeColor=#CBD5E1;strokeWidth=1;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;fontSize=11;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="40" y="950" width="1005" height="185" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_l0" value="&lt;b&gt;1&lt;/b&gt;  Cliente/JMeter → API: POST com correlationId/traceId e chave de idempotência." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.3;fontColor=#1E293B;" vertex="1" parent="1">
+          <mxGeometry x="54" y="986" width="482" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_l1" value="&lt;b&gt;2&lt;/b&gt;  API ↔ cache: verifica/grava hash da mensagem (TTL 1h) para evitar duplicidade." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.3;fontColor=#1E293B;" vertex="1" parent="1">
+          <mxGeometry x="54" y="1022" width="482" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_l2" value="&lt;b&gt;3&lt;/b&gt;  API → MongoDB Outbox: grava comando/evento com hash + correlationId e responde." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.3;fontColor=#1E293B;" vertex="1" parent="1">
+          <mxGeometry x="54" y="1058" width="482" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_l3" value="&lt;b&gt;4&lt;/b&gt;  Worker Outbox: &lt;b&gt;4a&lt;/b&gt; lê pendências; &lt;b&gt;4b&lt;/b&gt; publica no RabbitMQ com correlationId e marca enviado." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.3;fontColor=#1E293B;" vertex="1" parent="1">
+          <mxGeometry x="54" y="1094" width="482" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_r0" value="&lt;b&gt;5&lt;/b&gt;  Worker Movimentações: consome com idempotência e aplica transação ACID (débito A + crédito B + lançamento); saldo só muda após commit." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.3;fontColor=#1E293B;" vertex="1" parent="1">
+          <mxGeometry x="546" y="986" width="480" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_r1" value="&lt;b&gt;6&lt;/b&gt;  Worker Movimentações → Extrato NoSQL: grava extratos após o commit; erro aqui não afeta o saldo." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.3;fontColor=#1E293B;" vertex="1" parent="1">
+          <mxGeometry x="546" y="1022" width="480" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_r2" value="&lt;b&gt;7&lt;/b&gt;  Extrato NoSQL → Delta + dbt: export batch do mês anterior, sem CDC/streaming e fora dos bancos operacionais." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.3;fontColor=#1E293B;" vertex="1" parent="1">
+          <mxGeometry x="546" y="1058" width="480" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_flow_r3" value="&lt;b&gt;8&lt;/b&gt;  API → PostgreSQL (saldo) e Extrato NoSQL (extrato): leituras; a fonte da verdade do saldo é o relacional." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9.3;fontColor=#1E293B;" vertex="1" parent="1">
+          <mxGeometry x="546" y="1094" width="480" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_legend_panel" value="&lt;b&gt;LEGENDA&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=4;fillColor=#FFFFFF;strokeColor=#CBD5E1;strokeWidth=1;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;fontSize=11;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="1060" y="950" width="554" height="185" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_sw0" value="" style="rounded=1;html=1;fillColor=#EAF2FF;strokeColor=#2563EB;strokeWidth=1.4;" vertex="1" parent="1">
+          <mxGeometry x="1078" y="983" width="26" height="13" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_tx0" value="Monorepo / alvo do contexto.md" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="1112" y="980" width="488" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_sw1" value="" style="rounded=1;html=1;fillColor=#F5F3FF;strokeColor=#7C3AED;strokeWidth=1.4;" vertex="1" parent="1">
+          <mxGeometry x="1078" y="1003" width="26" height="13" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_tx1" value="Contracts e comunicação interna somente gRPC" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="1112" y="1000" width="488" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_sw2" value="" style="rounded=1;html=1;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.4;" vertex="1" parent="1">
+          <mxGeometry x="1078" y="1023" width="26" height="13" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_tx2" value="Já disponível em infra/ (Postgres, Redis, RabbitMQ, MongoDB, MinIO/dbt)" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="1112" y="1020" width="488" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_sw3" value="" style="rounded=1;html=1;fillColor=#FFF4E5;strokeColor=#EA580C;strokeWidth=1.4;dashed=1;dashPattern=4 3;" vertex="1" parent="1">
+          <mxGeometry x="1078" y="1043" width="26" height="13" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_tx3" value="Fluxo mensal em lote: Extrato NoSQL → Delta + dbt" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="1112" y="1040" width="488" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_sw4" value="" style="rounded=1;html=1;fillColor=#F8FAFC;strokeColor=#94A3B8;strokeWidth=1.4;dashed=1;dashPattern=4 3;" vertex="1" parent="1">
+          <mxGeometry x="1078" y="1063" width="26" height="13" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_tx4" value="Fora de escopo (itens 1–8 do contexto)" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="1112" y="1060" width="488" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_arrow" value="→" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=17;fontColor=#2563EB;align=center;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1078" y="1082" width="26" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_arrow_tx" value="Setas numeradas 1–8 = fluxos principais" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="1112" y="1083" width="488" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_lg_param" value="Ajustáveis por configuração: timeout · retry · backoff · circuit breaker · rate limit." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=8.5;fontColor=#64748B;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="1078" y="1108" width="520" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_e_contracts" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;dashPattern=4 3;strokeColor=#7C3AED;strokeWidth=1.5;endArrow=open;endSize=6;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="p1_contracts" target="p1_api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.5;entryX=0;entryY=0.551;" edge="1" parent="1" source="p1_jmeter" target="p1_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="308" y="230" />
+              <mxPoint x="308" y="392" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#16A34A;strokeWidth=1.6;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;startArrow=block;startFill=1;startSize=7;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="p1_api" target="p1_cache">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.838;entryX=0;entryY=0.5;" edge="1" parent="1" source="p1_api" target="p1_mongo">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="795" y="445" />
+              <mxPoint x="795" y="517.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_e4a" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.739;entryX=1;entryY=0.348;" edge="1" parent="1" source="p1_mongo" target="p1_woutbox">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="766" y="545" />
+              <mxPoint x="766" y="560" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_e4b" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.739;entryX=0;entryY=0.167;" edge="1" parent="1" source="p1_woutbox" target="p1_rabbit">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="755" y="605" />
+              <mxPoint x="755" y="620" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_e5a" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.578;entryX=0.5;entryY=0;" edge="1" parent="1" source="p1_rabbit" target="p1_wmov">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="545" y="657" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_e5b" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=0;exitY=0.5;entryX=0;entryY=0.736;" edge="1" parent="1" source="p1_wmov" target="p1_pg">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="332" y="760" />
+              <mxPoint x="332" y="268" />
+              <mxPoint x="808" y="268" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.6;entryX=0;entryY=0.44;" edge="1" parent="1" source="p1_wmov" target="p1_extrato">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#EA580C;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;dashed=1;dashPattern=6 4;exitX=1;exitY=0.48;entryX=0;entryY=0.5;" edge="1" parent="1" source="p1_extrato" target="p1_delta">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1232" y="780" />
+              <mxPoint x="1232" y="230" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_e8a" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.227;entryX=0;entryY=0.25;" edge="1" parent="1" source="p1_api" target="p1_pg">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="780" y="332" />
+              <mxPoint x="780" y="200" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_e8b" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563EB;strokeWidth=1.8;endArrow=block;endFill=1;endSize=7;jumpStyle=arc;jumpSize=8;exitX=1;exitY=0.919;entryX=0;entryY=0.16;" edge="1" parent="1" source="p1_api" target="p1_extrato">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="808" y="460" />
+              <mxPoint x="808" y="740" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p1_b1" value="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="296.0" y="300.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b2" value="2" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="771.5" y="370.5" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b3" value="3" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="783.0" y="470.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b4a" value="4a" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=9;" vertex="1" parent="1">
+          <mxGeometry x="778.0" y="533.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b4b" value="4b" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=9;" vertex="1" parent="1">
+          <mxGeometry x="778.0" y="608.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b5a" value="5" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="693.0" y="645.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b5b" value="5" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="548.0" y="256.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b6" value="6" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="771.5" y="763.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b7" value="7" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#EA580C;strokeWidth=1.5;fontColor=#EA580C;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1220.0" y="498.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b8a" value="8" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="768.0" y="218.0" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p1_b8b" value="8" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=1.5;fontColor=#2563EB;fontStyle=1;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="796.0" y="678.0" width="24" height="24" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="page-sequence" name="Sequência da Transferência">
+    <mxGraphModel dx="0" dy="0" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1220" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p2_title" value="Sequência da Transferência — débito A / crédito B" style="text;html=1;align=left;verticalAlign=middle;fontSize=22;fontStyle=1;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="36" y="16" width="900" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_sub" value="Sucesso, duplicidade, falha/estorno e propagação de correlationId/traceId · passos S1–S17 · página 2/2" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#475569;" vertex="1" parent="1">
+          <mxGeometry x="36" y="52" width="1100" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_page" value="docs/arquitetura.drawio · página 2/2" style="text;html=1;align=right;verticalAlign=middle;fontSize=9;fontColor=#64748B;" vertex="1" parent="1">
+          <mxGeometry x="1190" y="28" width="424" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_life_cl" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="105" y="152" as="sourcePoint" />
+            <mxPoint x="105" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_api" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="262" y="152" as="sourcePoint" />
+            <mxPoint x="262" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_cache" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="425" y="152" as="sourcePoint" />
+            <mxPoint x="425" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_mongo" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="152" as="sourcePoint" />
+            <mxPoint x="590" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_wout" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="750" y="152" as="sourcePoint" />
+            <mxPoint x="750" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_rabbit" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="910" y="152" as="sourcePoint" />
+            <mxPoint x="910" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_wmov" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1070" y="152" as="sourcePoint" />
+            <mxPoint x="1070" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_pg" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1235" y="152" as="sourcePoint" />
+            <mxPoint x="1235" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_extrato" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1400" y="152" as="sourcePoint" />
+            <mxPoint x="1400" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_life_delta" value="" style="endArrow=none;html=1;dashed=1;dashPattern=4 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1555" y="152" as="sourcePoint" />
+            <mxPoint x="1555" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_f_alt" value="" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=none;strokeColor=#94A3B8;strokeWidth=1.2;dashed=1;dashPattern=6 4;" vertex="1" parent="1">
+          <mxGeometry x="34" y="200" width="1586" height="195" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_t_alt" value="alt" style="rounded=1;whiteSpace=wrap;html=1;arcSize=20;fillColor=#E2E8F0;strokeColor=#94A3B8;strokeWidth=1;fontSize=9;fontStyle=1;fontColor=#334155;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="42" y="190" width="36" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_c_novo" value="[hash novo → segue abaixo]" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=10;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="86" y="188" width="240" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_div_alt" value="" style="endArrow=none;html=1;dashed=1;dashPattern=5 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="34" y="286" as="sourcePoint" />
+            <mxPoint x="1620" y="286" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_c_existe" value="[hash existente — duplicidade]" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=10;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="86" y="288" width="320" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_f_ok" value="" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=none;strokeColor=#94A3B8;strokeWidth=1.2;dashed=1;dashPattern=6 4;" vertex="1" parent="1">
+          <mxGeometry x="34" y="412" width="1586" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_t_ok" value="outbox → RabbitMQ → transação ACID" style="rounded=1;whiteSpace=wrap;html=1;arcSize=20;fillColor=#E2E8F0;strokeColor=#94A3B8;strokeWidth=1;fontSize=9;fontStyle=1;fontColor=#334155;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="42" y="402" width="250" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_f_fail" value="" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=none;strokeColor=#94A3B8;strokeWidth=1.2;dashed=1;dashPattern=6 4;" vertex="1" parent="1">
+          <mxGeometry x="34" y="790" width="1586" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_t_fail" value="alt" style="rounded=1;whiteSpace=wrap;html=1;arcSize=20;fillColor=#E2E8F0;strokeColor=#94A3B8;strokeWidth=1;fontSize=9;fontStyle=1;fontColor=#334155;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="42" y="780" width="36" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_c_fail" value="[falha]" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=10;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="86" y="778" width="160" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_div_fail" value="" style="endArrow=none;html=1;dashed=1;dashPattern=5 4;strokeColor=#94A3B8;strokeWidth=1.2;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="34" y="880" as="sourcePoint" />
+            <mxPoint x="1620" y="880" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2_c_fail2" value="[falha ao gravar extrato]" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=10;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="96" y="886" width="240" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_f_batch" value="" style="rounded=1;whiteSpace=wrap;html=1;arcSize=3;fillColor=none;strokeColor=#94A3B8;strokeWidth=1.2;dashed=1;dashPattern=6 4;" vertex="1" parent="1">
+          <mxGeometry x="34" y="988" width="1586" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_t_batch" value="batch mensal" style="rounded=1;whiteSpace=wrap;html=1;arcSize=20;fillColor=#E2E8F0;strokeColor=#94A3B8;strokeWidth=1;fontSize=9;fontStyle=1;fontColor=#334155;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="42" y="978" width="96" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_c_batch" value="[sem CDC / streaming / fanout]" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=10;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="146" y="976" width="320" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_cl0" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#E2E8F0;strokeColor=#64748B;" vertex="1" parent="1">
+          <mxGeometry x="101" y="170" width="8" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_cl1" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#E2E8F0;strokeColor=#64748B;" vertex="1" parent="1">
+          <mxGeometry x="101" y="346" width="8" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_cl2" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#E2E8F0;strokeColor=#64748B;" vertex="1" parent="1">
+          <mxGeometry x="101" y="476" width="8" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_api0" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#DBEAFE;strokeColor=#2563EB;" vertex="1" parent="1">
+          <mxGeometry x="258" y="172" width="8" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_api1" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#DBEAFE;strokeColor=#2563EB;" vertex="1" parent="1">
+          <mxGeometry x="258" y="216" width="8" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_api2" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#DBEAFE;strokeColor=#2563EB;" vertex="1" parent="1">
+          <mxGeometry x="258" y="440" width="8" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_cache" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#D1FAE5;strokeColor=#16A34A;" vertex="1" parent="1">
+          <mxGeometry x="421" y="222" width="8" height="118" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_mongo" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#FFEDD5;strokeColor=#EA580C;" vertex="1" parent="1">
+          <mxGeometry x="586" y="440" width="8" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_wout" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#DBEAFE;strokeColor=#2563EB;" vertex="1" parent="1">
+          <mxGeometry x="746" y="512" width="8" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_rabbit" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#D1FAE5;strokeColor=#16A34A;" vertex="1" parent="1">
+          <mxGeometry x="906" y="548" width="8" height="204" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_rabbit2" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#D1FAE5;strokeColor=#16A34A;" vertex="1" parent="1">
+          <mxGeometry x="906" y="847" width="8" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_wmov" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#DBEAFE;strokeColor=#2563EB;" vertex="1" parent="1">
+          <mxGeometry x="1066" y="584" width="8" height="168" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_wmov2" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#DBEAFE;strokeColor=#2563EB;" vertex="1" parent="1">
+          <mxGeometry x="1066" y="810" width="8" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_pg" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#D1FAE5;strokeColor=#16A34A;" vertex="1" parent="1">
+          <mxGeometry x="1231" y="620" width="8" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_pg2" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#D1FAE5;strokeColor=#16A34A;" vertex="1" parent="1">
+          <mxGeometry x="1231" y="815" width="8" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_extrato" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#FFEDD5;strokeColor=#EA580C;" vertex="1" parent="1">
+          <mxGeometry x="1396" y="696" width="8" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_extrato2" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#FFEDD5;strokeColor=#EA580C;" vertex="1" parent="1">
+          <mxGeometry x="1396" y="1026" width="8" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bar_delta" value="" style="rounded=0;html=1;strokeWidth=1.4;fillColor=#FFEDD5;strokeColor=#EA580C;" vertex="1" parent="1">
+          <mxGeometry x="1551" y="1025" width="8" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_cl" value="Cliente /&lt;br&gt;JMeter" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#F1F5F9;strokeColor=#64748B;strokeWidth=1.8;fontColor=#334155;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="34" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_api" value="API&lt;br&gt;(Vertical Slice)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#2563EB;strokeWidth=1.8;fontColor=#1E3A8A;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="191" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_cache" value="Cache / NoSQL&lt;br&gt;hash · TTL 1h" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="354" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_mongo" value="MongoDB&lt;br&gt;Outbox" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#FFF4E5;strokeColor=#EA580C;strokeWidth=1.8;dashed=1;dashPattern=6 4;fontColor=#7C2D12;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="519" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_wout" value="Worker&lt;br&gt;Outbox" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#2563EB;strokeWidth=1.8;fontColor=#1E3A8A;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="679" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_rabbit" value="RabbitMQ&lt;br&gt;mensageria" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="839" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_wmov" value="Worker&lt;br&gt;Movimentações" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#EAF2FF;strokeColor=#2563EB;strokeWidth=1.8;fontColor=#1E3A8A;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="999" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_pg" value="PostgreSQL ACID&lt;br&gt;saldos · lançamentos" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#E8F7EE;strokeColor=#16A34A;strokeWidth=1.8;fontColor=#14532D;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="1164" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_extrato" value="Extrato&lt;br&gt;NoSQL" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#FFF4E5;strokeColor=#EA580C;strokeWidth=1.8;dashed=1;dashPattern=6 4;fontColor=#7C2D12;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="1329" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_head_delta" value="Delta + dbt&lt;br&gt;mês anterior" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#FFF4E5;strokeColor=#EA580C;strokeWidth=1.8;dashed=1;dashPattern=6 4;fontColor=#7C2D12;fontSize=10.5;fontStyle=1;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="1484" y="88" width="142" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m1" value="&lt;b&gt;S1&lt;/b&gt; POST /movimentacoes · X-Correlation-Id · X-Idempotency-Key" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#2563EB;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=1;exitY=0.4000;entryX=0;entryY=0.4167;" edge="1" parent="1" source="p2_bar_cl0" target="p2_bar_api0">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m2" value="&lt;b&gt;S2&lt;/b&gt; consulta hash da mensagem (chave de idempotência)" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#2563EB;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=1;exitY=0.1013;entryX=0;entryY=0.0847;" edge="1" parent="1" source="p2_bar_api1" target="p2_bar_cache">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m3" value="&lt;b&gt;S3&lt;/b&gt; não encontrado" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#16A34A;dashed=1;dashPattern=4 3;endArrow=open;endFill=0;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.3559;entryX=1;entryY=0.3038;" edge="1" parent="1" source="p2_bar_cache" target="p2_bar_api1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m4a" value="&lt;b&gt;S4&lt;/b&gt; hash já registrado (TTL 1h)" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#16A34A;dashed=1;dashPattern=4 3;endArrow=open;endFill=0;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.8644;entryX=1;entryY=0.6835;" edge="1" parent="1" source="p2_bar_cache" target="p2_bar_api1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m4b" value="&lt;b&gt;S5&lt;/b&gt; retorna sem reprocessar (idempotente)" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#475569;dashed=1;dashPattern=4 3;endArrow=open;endFill=0;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.8861;entryX=1;entryY=0.5000;" edge="1" parent="1" source="p2_bar_api1" target="p2_bar_cl1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m4" value="&lt;b&gt;S6&lt;/b&gt; grava comando/evento + hash + correlationId (outbox)" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#2563EB;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=1;exitY=0.1786;entryX=0;entryY=0.1087;" edge="1" parent="1" source="p2_bar_api2" target="p2_bar_mongo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m5" value="&lt;b&gt;S7&lt;/b&gt; 202 aceito · processamento assíncrono" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#475569;dashed=1;dashPattern=4 3;endArrow=open;endFill=0;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.8214;entryX=1;entryY=0.5000;" edge="1" parent="1" source="p2_bar_api2" target="p2_bar_cl2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m6" value="&lt;b&gt;S8&lt;/b&gt; busca pendências (poll/batch)" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#2563EB;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.1786;entryX=1;entryY=0.8913;" edge="1" parent="1" source="p2_bar_wout" target="p2_bar_mongo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m7" value="&lt;b&gt;S9&lt;/b&gt; publica evento com correlationId · marca enviado" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#2563EB;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=1;exitY=0.8214;entryX=0;entryY=0.0490;" edge="1" parent="1" source="p2_bar_wout" target="p2_bar_rabbit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m8" value="&lt;b&gt;S10&lt;/b&gt; entrega evento" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#2563EB;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=1;exitY=0.2255;entryX=0;entryY=0.0595;" edge="1" parent="1" source="p2_bar_rabbit" target="p2_bar_wmov">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m9" value="&lt;b&gt;S11&lt;/b&gt; BEGIN · débito A + crédito B + lançamento" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#2563EB;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=1;exitY=0.2738;entryX=0;entryY=0.1786;" edge="1" parent="1" source="p2_bar_wmov" target="p2_bar_pg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m10" value="&lt;b&gt;S12&lt;/b&gt; COMMIT · saldo sensibilizado" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#16A34A;dashed=1;dashPattern=4 3;endArrow=open;endFill=0;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.8214;entryX=1;entryY=0.4881;" edge="1" parent="1" source="p2_bar_pg" target="p2_bar_wmov">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m11" value="&lt;b&gt;S13&lt;/b&gt; grava extrato/lançamentos após commit" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#2563EB;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=1;exitY=0.7262;entryX=0;entryY=0.4167;" edge="1" parent="1" source="p2_bar_wmov" target="p2_bar_extrato">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m12" value="&lt;b&gt;S14&lt;/b&gt; ACK" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#16A34A;dashed=1;dashPattern=4 3;endArrow=open;endFill=0;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.9405;entryX=1;entryY=0.9510;" edge="1" parent="1" source="p2_bar_wmov" target="p2_bar_rabbit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m13" value="&lt;b&gt;S15&lt;/b&gt; ROLLBACK · débito/crédito não aplicados (saldo intacto)" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#DC2626;dashed=1;dashPattern=4 3;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.4348;entryX=1;entryY=0.2500;" edge="1" parent="1" source="p2_bar_pg2" target="p2_bar_wmov2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m14" value="&lt;b&gt;S16&lt;/b&gt; NACK · retry com backoff; após limite → DLQ" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#DC2626;dashed=1;dashPattern=4 3;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=0;exitY=0.7833;entryX=1;entryY=0.4762;" edge="1" parent="1" source="p2_bar_wmov2" target="p2_bar_rabbit2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_m15" value="&lt;b&gt;S17&lt;/b&gt; export em lote do extrato do mês anterior" style="edgeStyle=none;rounded=1;html=1;strokeWidth=1.6;strokeColor=#EA580C;dashed=1;dashPattern=4 3;endArrow=block;endFill=1;endSize=7;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;verticalAlign=bottom;exitX=1;exitY=0.4091;entryX=0;entryY=0.3333;" edge="1" parent="1" source="p2_bar_extrato2" target="p2_bar_delta">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_note_extrato" value="&lt;b&gt;Falha ao gravar extrato:&lt;/b&gt; PostgreSQL já commitado → saldo preservado; o extrato é reprocessado de forma assíncrona e não altera o saldo." style="rounded=1;whiteSpace=wrap;html=1;arcSize=15;fillColor=#FFFBEB;strokeColor=#F59E0B;strokeWidth=1.2;dashed=1;dashPattern=4 3;fontColor=#78350F;fontSize=9.5;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="360" y="902" width="1160" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_note_batch" value="Export em lote do Extrato NoSQL para Delta; o dbt modela a visão histórica do mês anterior fora dos bancos operacionais (sem CDC / streaming / fanout)." style="rounded=1;whiteSpace=wrap;html=1;arcSize=15;fillColor=#FFF7ED;strokeColor=#EA580C;strokeWidth=1.2;dashed=1;dashPattern=4 3;fontColor=#7C2D12;fontSize=9.5;align=center;verticalAlign=middle;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="360" y="1070" width="1180" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="p2_bottom" value="&lt;b&gt;Rastreabilidade:&lt;/b&gt; correlationId/traceId é gerado na API (se ausente) e propagado por HTTP, documentos da outbox, RabbitMQ e workers, vinculando logs de ponta a ponta.&lt;br&gt;&lt;font color=&quot;#6D28D9&quot;&gt;&lt;b&gt;Comunicação interna entre serviços:&lt;/b&gt; exclusivamente gRPC · contratos em Contracts.&lt;/font&gt; &amp;nbsp;&amp;nbsp; &lt;b&gt;Resiliência ajustável:&lt;/b&gt; timeout · retry · backoff · circuit breaker · rate limit." style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#F8FAFC;strokeColor=#CBD5E1;strokeWidth=1.2;dashed=1;dashPattern=6 4;fontColor=#334155;fontSize=9.5;align=left;verticalAlign=middle;spacingLeft=12;spacingRight=10;spacingTop=4;spacingBottom=4;" vertex="1" parent="1">
+          <mxGeometry x="34" y="1134" width="1586" height="58" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

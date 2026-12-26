@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/lib.sh"
 
 ensure_env_file
 
-seed_count="${SEED_COUNT:-20}"
+seed_count="${SEED_COUNT:-10}"
 validate_uint SEED_COUNT "$seed_count" 1
 
 api_port="$(read_env_var API_PORT 8080)"

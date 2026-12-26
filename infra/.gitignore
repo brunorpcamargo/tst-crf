@@ -7,3 +7,9 @@ jmeter/results/*
 
 # Massa gerada pelo script de seed
 jmeter/data/contas.csv
+
+# Artefatos locais do dbt (target/logs/banco DuckDB)
+dbt/target/
+dbt/logs/
+dbt/*.duckdb
+dbt/*.duckdb.wal

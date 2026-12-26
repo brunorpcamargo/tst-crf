@@ -6,6 +6,8 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+x-mongo-uri: &mongo-uri "mongodb://${MONGO_USER:-ledger}:${MONGO_PASSWORD:?defina MONGO_PASSWORD em infra/.env}@mongodb:27017/?authSource=admin"
+
 # Variaveis compartilhadas pela API e pelos workers (.NET).
 # Nomes seguem o binding padrao de configuracao do .NET (secao__chave).
 x-app-env: &app-env
@@ -14,11 +16,29 @@ x-app-env: &app-env
   HOME: /tmp
   ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-ledger};Username=${POSTGRES_USER:-ledger};Password=${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em infra/.env};Pooling=true;Maximum Pool Size=100"
   ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD:?defina REDIS_PASSWORD em infra/.env},abortConnect=false,connectTimeout=5000"
+  ConnectionStrings__Mongo: *mongo-uri
+  Mongo__OutboxDatabase: ${MONGO_OUTBOX_DB:-ledger_outbox}
+  Mongo__OutboxCollection: ${MONGO_OUTBOX_COLLECTION:-outbox}
+  Mongo__ExtratoDatabase: ${MONGO_EXTRATO_DB:-ledger_extrato}
+  Mongo__ExtratoCollection: ${MONGO_EXTRATO_COLLECTION:-movimentacoes}
   RabbitMQ__Host: rabbitmq
   RabbitMQ__Port: "5672"
   RabbitMQ__VirtualHost: "${RABBITMQ_VHOST:-/}"
   RabbitMQ__Username: ${RABBITMQ_USER:-ledger}
   RabbitMQ__Password: ${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD em infra/.env}
+  Grpc__Port: "${GRPC_PORT:-8082}"
+  Idempotency__HashTtlHours: "${IDEMPOTENCY_HASH_TTL_HOURS:-1}"
+  Resilience__TimeoutSeconds: "${RESILIENCE_TIMEOUT_SECONDS:-5}"
+  Resilience__Retry__MaxAttempts: "${RESILIENCE_RETRY_MAX_ATTEMPTS:-3}"
+  Resilience__Retry__BaseDelayMs: "${RESILIENCE_RETRY_BASE_DELAY_MS:-200}"
+  Resilience__Retry__BackoffMultiplier: "${RESILIENCE_RETRY_BACKOFF_MULTIPLIER:-2}"
+  Resilience__CircuitBreaker__FailureRatio: "${RESILIENCE_CIRCUIT_BREAKER_FAILURE_RATIO:-0.5}"
+  Resilience__CircuitBreaker__MinimumThroughput: "${RESILIENCE_CIRCUIT_BREAKER_MIN_THROUGHPUT:-20}"
+  Resilience__CircuitBreaker__BreakDurationSeconds: "${RESILIENCE_CIRCUIT_BREAKER_BREAK_DURATION_SECONDS:-30}"
+  RateLimiting__PermitLimitPerSecond: "${RATE_LIMIT_PER_SECOND:-200}"
+  Outbox__BatchSize: "${OUTBOX_BATCH_SIZE:-50}"
+  Outbox__PollIntervalMs: "${OUTBOX_POLL_INTERVAL_MS:-1000}"
+  Outbox__MaxAttempts: "${OUTBOX_MAX_ATTEMPTS:-10}"
 
 services:
   postgres:
@@ -105,6 +125,74 @@ services:
           memory: 256M
           cpus: "0.5"
 
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-ledger}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?defina MONGO_PASSWORD em infra/.env}
+    ports:
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"quit(db.adminCommand('ping').ok ? 0 : 1)\""]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+      start_period: 15s
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+
+  # Object storage S3-compativel para as tabelas Delta Lake do extrato mensal.
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ledger}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD em infra/.env}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+
+  # Cria o bucket do Delta Lake (idempotente) na subida das dependencias.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MC_HOST_local: "http://${MINIO_ROOT_USER:-ledger}:${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD em infra/.env}@minio:9000"
+    entrypoint: ["mc"]
+    command: ["mb", "--ignore-existing", "local/${DELTA_BUCKET:-ledger-delta}"]
+    restart: "no"
+    networks:
+      - backend
+    logging: *default-logging
+
   api:
     profiles: ["app"]
     build:
@@ -125,6 +213,8 @@ services:
       rabbitmq:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      mongodb:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
@@ -147,28 +237,30 @@ services:
           memory: 512M
           cpus: "1.0"
 
-  worker-ledger:
+  worker-movimentacoes:
     profiles: ["app"]
     build:
       context: ..
       dockerfile: infra/docker/dotnet/Dockerfile
       args:
-        PROJECT: ${WORKER_LEDGER_PROJECT:-src/Ledger.Worker.Ledger/Ledger.Worker.Ledger.csproj}
-        ASSEMBLY_NAME: ${WORKER_LEDGER_ASSEMBLY_NAME:-Ledger.Worker.Ledger.dll}
+        PROJECT: ${WORKER_MOVIMENTACOES_PROJECT:-src/Ledger.Worker.Movimentacoes/Ledger.Worker.Movimentacoes.csproj}
+        ASSEMBLY_NAME: ${WORKER_MOVIMENTACOES_ASSEMBLY_NAME:-Ledger.Worker.Movimentacoes.dll}
     restart: unless-stopped
     stop_grace_period: 45s
     environment:
       <<: *app-env
       ASPNETCORE_URLS: http://+:8081
-      WORKER_ROLE: ledger
-      WORKER_CONCURRENCY: ${WORKER_LEDGER_CONCURRENCY:-4}
-      WORKER_PREFETCH: ${WORKER_LEDGER_PREFETCH:-8}
+      WORKER_ROLE: movimentacoes
+      WORKER_CONCURRENCY: ${WORKER_MOVIMENTACOES_CONCURRENCY:-4}
+      WORKER_PREFETCH: ${WORKER_MOVIMENTACOES_PREFETCH:-8}
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      mongodb:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/health/ready || exit 1"]
@@ -185,34 +277,32 @@ services:
       - backend
     logging: *default-logging
     deploy:
-      replicas: ${WORKER_LEDGER_REPLICAS:-1}
+      replicas: ${WORKER_MOVIMENTACOES_REPLICAS:-1}
       resources:
         limits:
           memory: 384M
           cpus: "0.5"
 
-  worker-projection:
+  worker-outbox:
     profiles: ["app"]
     build:
       context: ..
       dockerfile: infra/docker/dotnet/Dockerfile
       args:
-        PROJECT: ${WORKER_PROJECTION_PROJECT:-src/Ledger.Worker.Projection/Ledger.Worker.Projection.csproj}
-        ASSEMBLY_NAME: ${WORKER_PROJECTION_ASSEMBLY_NAME:-Ledger.Worker.Projection.dll}
+        PROJECT: ${WORKER_OUTBOX_PROJECT:-src/Ledger.Worker.Outbox/Ledger.Worker.Outbox.csproj}
+        ASSEMBLY_NAME: ${WORKER_OUTBOX_ASSEMBLY_NAME:-Ledger.Worker.Outbox.dll}
     restart: unless-stopped
     stop_grace_period: 45s
     environment:
       <<: *app-env
       ASPNETCORE_URLS: http://+:8081
-      WORKER_ROLE: projection
-      WORKER_CONCURRENCY: ${WORKER_PROJECTION_CONCURRENCY:-4}
-      WORKER_PREFETCH: ${WORKER_PROJECTION_PREFETCH:-8}
+      WORKER_ROLE: outbox
+      WORKER_CONCURRENCY: ${WORKER_OUTBOX_CONCURRENCY:-2}
+      WORKER_PREFETCH: ${WORKER_OUTBOX_PREFETCH:-4}
     depends_on:
-      postgres:
+      mongodb:
         condition: service_healthy
       rabbitmq:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/health/ready || exit 1"]
@@ -229,11 +319,52 @@ services:
       - backend
     logging: *default-logging
     deploy:
-      replicas: ${WORKER_PROJECTION_REPLICAS:-1}
+      replicas: ${WORKER_OUTBOX_REPLICAS:-1}
       resources:
         limits:
           memory: 384M
           cpus: "0.5"
+
+  # Runner dbt (perfil analytics): modela o extrato do mes anterior a partir
+  # das tabelas Delta no MinIO, sem acessar PostgreSQL/MongoDB operacionais.
+  # O job em lote de exportacao (Extrato NoSQL -> Delta) deve popular
+  # DELTA_EXTRATO_URI antes da execucao.
+  dbt:
+    profiles: ["analytics"]
+    build:
+      context: ..
+      dockerfile: infra/docker/dbt/Dockerfile
+    environment:
+      DBT_PROFILES_DIR: /dbt
+      DBT_TARGET_PATH: /tmp/dbt/target
+      DBT_LOG_PATH: /tmp/dbt/logs
+      DBT_PACKAGES_INSTALL_PATH: /tmp/dbt/dbt_packages
+      DELTA_EXTRATO_URI: ${DELTA_EXTRATO_URI:-s3://ledger-delta/extrato/mes_anterior}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ledger}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD em infra/.env}
+    volumes:
+      - ./dbt:/dbt:ro
+      - dbt_data:/data
+    working_dir: /dbt
+    command: ["build", "--profiles-dir", "/dbt", "--project-dir", "/dbt"]
+    depends_on:
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
 
   jmeter:
     profiles: ["loadtest"]
@@ -273,3 +404,6 @@ volumes:
   pgdata:
   rabbitmq_data:
   redis_data:
+  mongo_data:
+  minio_data:
+  dbt_data:

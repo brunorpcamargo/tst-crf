@@ -1,0 +1,12 @@
+name: 'ledger_analytics'
+version: '1.0.0'
+config-version: 2
+
+profile: 'ledger'
+
+model-paths: ["models"]
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  ledger_analytics:
+    +materialized: table

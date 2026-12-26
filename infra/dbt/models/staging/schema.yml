@@ -1,0 +1,8 @@
+version: 2
+
+models:
+  - name: stg_extrato_mes_anterior
+    description: >
+      Extrato historico do mes anterior lido de uma tabela Delta no MinIO.
+      Fonte isolada dos bancos operacionais (PostgreSQL e MongoDB); o job
+      mensal de exportacao em lote deve popular DELTA_EXTRATO_URI antes do dbt.
