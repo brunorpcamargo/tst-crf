@@ -1,0 +1,275 @@
+name: ${COMPOSE_PROJECT_NAME:-ledger}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Variaveis compartilhadas pela API e pelos workers (.NET).
+# Nomes seguem o binding padrao de configuracao do .NET (secao__chave).
+x-app-env: &app-env
+  ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+  DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+  HOME: /tmp
+  ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-ledger};Username=${POSTGRES_USER:-ledger};Password=${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em infra/.env};Pooling=true;Maximum Pool Size=100"
+  ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD:?defina REDIS_PASSWORD em infra/.env},abortConnect=false,connectTimeout=5000"
+  RabbitMQ__Host: rabbitmq
+  RabbitMQ__Port: "5672"
+  RabbitMQ__VirtualHost: "${RABBITMQ_VHOST:-/}"
+  RabbitMQ__Username: ${RABBITMQ_USER:-ledger}
+  RabbitMQ__Password: ${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD em infra/.env}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ledger}
+      POSTGRES_USER: ${POSTGRES_USER:-ledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em infra/.env}
+      POSTGRES_INITDB_ARGS: --data-checksums
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-ledger}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD em infra/.env}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 25s
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD em infra/.env}
+    # A senha e lida de dentro do container para nao ficar expandida na linha de comando.
+    command: ["sh", "-c", "exec redis-server /usr/local/etc/redis/redis.conf --requirepass \"$$REDIS_PASSWORD\""]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+      - ./docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+
+  api:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: infra/docker/dotnet/Dockerfile
+      args:
+        PROJECT: ${API_PROJECT:-src/Ledger.Api/Ledger.Api.csproj}
+        ASSEMBLY_NAME: ${API_ASSEMBLY_NAME:-Ledger.Api.dll}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+
+  worker-ledger:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: infra/docker/dotnet/Dockerfile
+      args:
+        PROJECT: ${WORKER_LEDGER_PROJECT:-src/Ledger.Worker.Ledger/Ledger.Worker.Ledger.csproj}
+        ASSEMBLY_NAME: ${WORKER_LEDGER_ASSEMBLY_NAME:-Ledger.Worker.Ledger.dll}
+    restart: unless-stopped
+    stop_grace_period: 45s
+    environment:
+      <<: *app-env
+      ASPNETCORE_URLS: http://+:8081
+      WORKER_ROLE: ledger
+      WORKER_CONCURRENCY: ${WORKER_LEDGER_CONCURRENCY:-4}
+      WORKER_PREFETCH: ${WORKER_LEDGER_PREFETCH:-8}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      replicas: ${WORKER_LEDGER_REPLICAS:-1}
+      resources:
+        limits:
+          memory: 384M
+          cpus: "0.5"
+
+  worker-projection:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: infra/docker/dotnet/Dockerfile
+      args:
+        PROJECT: ${WORKER_PROJECTION_PROJECT:-src/Ledger.Worker.Projection/Ledger.Worker.Projection.csproj}
+        ASSEMBLY_NAME: ${WORKER_PROJECTION_ASSEMBLY_NAME:-Ledger.Worker.Projection.dll}
+    restart: unless-stopped
+    stop_grace_period: 45s
+    environment:
+      <<: *app-env
+      ASPNETCORE_URLS: http://+:8081
+      WORKER_ROLE: projection
+      WORKER_CONCURRENCY: ${WORKER_PROJECTION_CONCURRENCY:-4}
+      WORKER_PREFETCH: ${WORKER_PROJECTION_PREFETCH:-8}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      replicas: ${WORKER_PROJECTION_REPLICAS:-1}
+      resources:
+        limits:
+          memory: 384M
+          cpus: "0.5"
+
+  jmeter:
+    profiles: ["loadtest"]
+    image: ${JMETER_IMAGE:-alpine/jmeter:5.6.3}
+    # Ignora o entrypoint da imagem (que recalcula o heap pela memoria do host)
+    # e chama o jmeter direto, respeitando JVM_ARGS do container.
+    entrypoint: ["jmeter"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      JVM_ARGS: "${JMETER_JVM_ARGS:--Xms512m -Xmx1g}"
+    volumes:
+      - ./jmeter:/tests:ro
+      - ./jmeter/results/${RUN_ID:-latest}:/results
+    working_dir: /tests
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  pgdata:
+  rabbitmq_data:
+  redis_data:

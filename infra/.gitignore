@@ -1,0 +1,9 @@
+# Segredos locais
+.env
+
+# Resultados do JMeter (mantem apenas o .gitkeep)
+jmeter/results/*
+!jmeter/results/.gitkeep
+
+# Massa gerada pelo script de seed
+jmeter/data/contas.csv

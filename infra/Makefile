@@ -1,0 +1,122 @@
+SHELL := /bin/bash
+
+INFRA_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+ENV_FILE := $(INFRA_DIR)/.env
+COMPOSE := docker compose --project-directory $(INFRA_DIR) --file $(INFRA_DIR)/compose.yaml --env-file $(ENV_FILE)
+
+# Parametros do teste de stress (sobrescreva via `make stress VAR=valor`).
+THREADS ?= 50
+RAMPUP ?= 15
+DURATION ?= 120
+THINK_TIME ?= 200
+THINK_TIME_JITTER ?= 50
+TARGET_RPS ?= 100
+MOVEMENT_PERCENT ?= 70
+MAX_LATENCY_MS ?= 2000
+FAIL_ON_ERROR ?= 0
+
+# Alvo do JMeter dentro da rede Docker e contrato de endpoints da API.
+JMETER_SCHEME ?= http
+JMETER_HOST ?= api
+JMETER_PORT ?= 8080
+MOVEMENT_PATH ?= /api/v1/movimentacoes
+BALANCE_PATH_PREFIX ?= /api/v1/clientes
+BALANCE_PATH_SUFFIX ?= /saldo
+
+SEED_COUNT ?= 20
+
+export THREADS RAMPUP DURATION THINK_TIME THINK_TIME_JITTER TARGET_RPS
+export MOVEMENT_PERCENT MAX_LATENCY_MS FAIL_ON_ERROR
+export JMETER_SCHEME JMETER_HOST JMETER_PORT
+export MOVEMENT_PATH BALANCE_PATH_PREFIX BALANCE_PATH_SUFFIX
+export SEED_COUNT
+
+.DEFAULT_GOAL := help
+.PHONY: help env deps up down restart build ps logs smoke scale reset config seed stress stress-clean
+
+$(ENV_FILE):
+	@cp "$(INFRA_DIR)/.env.example" "$(ENV_FILE)"
+	@echo "==> $(ENV_FILE) criado a partir de .env.example. Revise as senhas antes de subir."
+
+help:
+	@echo "Stack local (Docker Compose): 1 API + workers + Postgres + RabbitMQ + Redis + JMeter"
+	@echo ""
+	@echo "Uso: make <alvo> [VAR=valor]"
+	@echo ""
+	@echo "  env           Cria infra/.env a partir de .env.example (se nao existir)"
+	@echo "  deps          Sobe apenas as dependencias (postgres, rabbitmq, redis)"
+	@echo "  up            Sobe a stack da aplicacao (perfil app): API e workers"
+	@echo "  down          Derruba containers da aplicacao e do loadtest (mantem volumes)"
+	@echo "  restart       Reinicia SERVICE (ex.: make restart SERVICE=api)"
+	@echo "  build         Faz build das imagens da API e dos workers"
+	@echo "  ps            Lista containers dos perfis app e loadtest"
+	@echo "  logs          Acompanha logs (opcional: SERVICE=api)"
+	@echo "  smoke         Valida containers saudaveis, replicas e /health da API"
+	@echo "  scale         Escala um worker: make scale SERVICE=worker-projection REPLICAS=3"
+	@echo "  seed          Gera jmeter/data/contas.csv (SEED_COUNT=20 por padrao)"
+	@echo "  stress        Executa o teste de stress JMeter (ver parametros no README)"
+	@echo "  stress-clean  Remove resultados antigos de jmeter/results"
+	@echo "  reset         Derruba tudo e apaga os volumes (destrutivo)"
+	@echo "  config        Renderiza a configuracao final do Compose"
+	@echo ""
+	@echo "JMeter: THREADS=$(THREADS) RAMPUP=$(RAMPUP)s DURATION=$(DURATION)s THINK_TIME=$(THINK_TIME)ms TARGET_RPS=$(TARGET_RPS)"
+
+env:
+	@if [ -f "$(ENV_FILE)" ]; then \
+		echo "==> $(ENV_FILE) ja existe."; \
+	else \
+		cp "$(INFRA_DIR)/.env.example" "$(ENV_FILE)"; \
+		echo "==> $(ENV_FILE) criado a partir de .env.example. Revise as senhas antes de subir."; \
+	fi
+
+deps: $(ENV_FILE)
+	$(COMPOSE) up -d
+	$(COMPOSE) ps
+
+up: $(ENV_FILE)
+	$(COMPOSE) --profile app up -d --build
+
+down: $(ENV_FILE)
+	$(COMPOSE) --profile app --profile loadtest down --remove-orphans
+
+restart: $(ENV_FILE)
+	$(COMPOSE) --profile app restart $(SERVICE)
+
+build: $(ENV_FILE)
+	$(COMPOSE) --profile app build
+
+ps: $(ENV_FILE)
+	$(COMPOSE) --profile app --profile loadtest ps
+
+logs: $(ENV_FILE)
+	$(COMPOSE) --profile app logs -f --tail=200 $(SERVICE)
+
+smoke: $(ENV_FILE)
+	$(INFRA_DIR)/scripts/smoke-test.sh
+
+scale: $(ENV_FILE)
+	@if [ -z "$(SERVICE)" ] || [ -z "$(REPLICAS)" ]; then \
+		echo "Uso: make scale SERVICE=worker-projection REPLICAS=3"; exit 1; \
+	fi
+	@case "$(SERVICE)" in \
+		worker-*) ;; \
+		*) echo "ERRO: SERVICE deve ser um worker (worker-ledger ou worker-projection)."; exit 1 ;; \
+	esac
+	$(COMPOSE) --profile app up -d --scale $(SERVICE)=$(REPLICAS) $(SERVICE)
+
+reset: $(ENV_FILE)
+	$(COMPOSE) --profile app --profile loadtest down -v --remove-orphans
+	@echo "==> Containers e volumes removidos."
+
+config: $(ENV_FILE)
+	@$(COMPOSE) --profile app --profile loadtest config
+
+seed: $(ENV_FILE)
+	$(INFRA_DIR)/scripts/seed-load-test-data.sh
+
+stress: $(ENV_FILE)
+	$(INFRA_DIR)/scripts/run-stress-test.sh
+
+stress-clean:
+	@find "$(INFRA_DIR)/jmeter/results" -mindepth 1 -maxdepth 1 ! -name '.gitkeep' -exec rm -rf {} +
+	@echo "==> Resultados do JMeter removidos."

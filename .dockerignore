@@ -1,0 +1,19 @@
+.git
+.gitignore
+.dockerignore
+docs
+README.md
+
+# Segredos e artefatos locais nunca devem entrar no contexto de build
+infra/.env
+infra/.env.*
+!infra/.env.example
+infra/jmeter/results
+infra/jmeter/data/contas.csv
+
+# Saidas de build .NET
+**/bin
+**/obj
+**/.vs
+**/.idea
+**/*.user
