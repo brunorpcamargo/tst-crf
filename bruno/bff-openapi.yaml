@@ -259,14 +259,24 @@ components:
 
     MovimentacaoRequest:
       type: object
-      required: [contaOrigemId, contaDestinoId, valorCentavos]
+      required: [tipo, valorCentavos]
       properties:
+        tipo:
+          type: string
+          enum: [transferencia, credito, debito]
+          description: >
+            transferencia (origem + destino), credito (acrescentar saldo /
+            recebimento, requer contaDestinoId) ou debito (remover saldo /
+            pagamento de boleto, requer contaOrigemId).
+          example: transferencia
         contaOrigemId:
-          type: string
+          type: [string, 'null']
           format: uuid
+          description: Obrigatório para transferencia e debito.
         contaDestinoId:
-          type: string
+          type: [string, 'null']
           format: uuid
+          description: Obrigatório para transferencia e credito.
         valorCentavos:
           type: integer
           format: int64
@@ -339,6 +349,10 @@ components:
         mesReferencia:
           type: string
           example: '2026-12'
+        descritivo:
+          type: string
+          enum: [Transferencia, Recebimento, Pagamento]
+          description: Contexto do lançamento (transferência, recebimento de valores ou pagamento de boleto).
 
     ExtratoResponse:
       type: object

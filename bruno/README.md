@@ -16,7 +16,9 @@ bruno/
 │   ├── criar-conta-a.bru      # POST /mobile/v1/clientes
 │   └── criar-conta-b.bru      # POST /mobile/v1/clientes
 ├── Transferencias/
-│   ├── criar-transferencia.bru# POST /mobile/v1/transferencias (X-Idempotency-Key)
+│   ├── criar-transferencia.bru# POST /mobile/v1/transferencias (tipo=transferencia)
+│   ├── credito-recebimento.bru# POST (tipo=credito, acrescentar saldo)
+│   ├── debito-pagamento.bru   # POST (tipo=debito, pagamento de boleto)
 │   ├── status-transferencia.bru # GET /mobile/v1/transferencias/{id}
 │   ├── transferencia-idempotente.bru # mesma chave + mesmo payload -> 202/opId
 │   └── transferencia-mesma-chave-payload-diferente.bru # 202/opId original
@@ -58,6 +60,11 @@ make up     # sobe API + workers + BFF (perfil app)
 
 ## Notas de comportamento
 
+- **Tipos de movimentação** (`tipo` no body do POST `/mobile/v1/transferencias`):
+  - `transferencia` — débito origem + crédito destino (exige `contaOrigemId` e `contaDestinoId`);
+  - `credito` — acrescentar saldo / recebimento de valores (exige `contaDestinoId`);
+  - `debito` — remover saldo / pagamento de boleto (exige `contaOrigemId`).
+  Cada lançamento no extrato carrega um `descritivo` (`Transferencia`, `Recebimento` ou `Pagamento`).
 - **Idempotência:** `X-Idempotency-Key` é obrigatório no POST de transferência.
   Reenviar com a **mesma** chave retorna `202` com o mesmo `operationId` (não
   duplica); para uma nova transferência, altere `idempotencyKey` no ambiente.

@@ -32,6 +32,7 @@ message SolicitarMovimentacaoGrpcRequest {
   int64 valor_centavos = 3;
   string idempotency_key = 4;
   string correlation_id = 5;
+  string tipo = 6;
 }
 
 message SolicitarMovimentacaoGrpcResponse {
@@ -68,6 +69,7 @@ message ExtratoItemGrpc {
   string parceiro_conta_id = 8;
   string data_hora_utc = 9;
   string mes_referencia = 10;
+  string descritivo = 11;
 }
 
 message ConsultarExtratoGrpcResponse {

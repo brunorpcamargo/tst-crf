@@ -7,6 +7,8 @@ public sealed class OutboxDocument
     [BsonId]
     public string Id { get; set; } = string.Empty;
 
+    public string Tipo { get; set; } = OutboxTipo.Movimentacao;
+    public string TipoMovimentacao { get; set; } = "Transferencia";
     public string IdempotencyKey { get; set; } = string.Empty;
     public string PayloadHash { get; set; } = string.Empty;
     public string CorrelationId { get; set; } = string.Empty;
@@ -19,6 +21,8 @@ public sealed class OutboxDocument
     public DateTime? LeaseExpiresAtUtc { get; set; }
     public string? LeaseOwner { get; set; }
     public string? LastError { get; set; }
+
+    // Movimentacao (transferencia / credito / debito)
     public string ContaOrigemId { get; set; } = string.Empty;
     public string ContaDestinoId { get; set; } = string.Empty;
     public long ValorCentavos { get; set; }

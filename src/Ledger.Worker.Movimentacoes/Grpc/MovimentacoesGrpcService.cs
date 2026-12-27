@@ -75,15 +75,48 @@ public sealed class MovimentacoesGrpcService : LedgerMovimentacoes.LedgerMovimen
         var correlationId = ResolveCorrelationId(request.CorrelationId, context);
         using var scope = BeginScope(correlationId, "SolicitarMovimentacao");
 
-        if (!Guid.TryParse(request.ContaOrigemId, out var origemId) || origemId == Guid.Empty ||
-            !Guid.TryParse(request.ContaDestinoId, out var destinoId) || destinoId == Guid.Empty)
-        {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "conta_origem_id e conta_destino_id devem ser UUIDs validos."));
-        }
+        var tipo = string.IsNullOrWhiteSpace(request.Tipo) ? MovimentacaoTipo.Transferencia : request.Tipo;
 
-        if (origemId == destinoId)
+        string? contaOrigemId = null;
+        string? contaDestinoId = null;
+        switch (tipo)
         {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "conta de origem e destino devem ser diferentes."));
+            case MovimentacaoTipo.Transferencia:
+                if (!Guid.TryParse(request.ContaOrigemId, out var origemId) || origemId == Guid.Empty ||
+                    !Guid.TryParse(request.ContaDestinoId, out var destinoId) || destinoId == Guid.Empty)
+                {
+                    throw new RpcException(new Status(StatusCode.InvalidArgument, "conta_origem_id e conta_destino_id devem ser UUIDs validos."));
+                }
+
+                if (origemId == destinoId)
+                {
+                    throw new RpcException(new Status(StatusCode.InvalidArgument, "conta de origem e destino devem ser diferentes."));
+                }
+
+                contaOrigemId = request.ContaOrigemId;
+                contaDestinoId = request.ContaDestinoId;
+                break;
+
+            case MovimentacaoTipo.Credito:
+                if (!Guid.TryParse(request.ContaDestinoId, out var creditoId) || creditoId == Guid.Empty)
+                {
+                    throw new RpcException(new Status(StatusCode.InvalidArgument, "conta_destino_id deve ser um UUID valido."));
+                }
+
+                contaDestinoId = request.ContaDestinoId;
+                break;
+
+            case MovimentacaoTipo.Debito:
+                if (!Guid.TryParse(request.ContaOrigemId, out var debitoId) || debitoId == Guid.Empty)
+                {
+                    throw new RpcException(new Status(StatusCode.InvalidArgument, "conta_origem_id deve ser um UUID valido."));
+                }
+
+                contaOrigemId = request.ContaOrigemId;
+                break;
+
+            default:
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "tipo deve ser transferencia, credito ou debito."));
         }
 
         if (request.ValorCentavos <= 0)
@@ -97,12 +130,13 @@ public sealed class MovimentacoesGrpcService : LedgerMovimentacoes.LedgerMovimen
             throw new RpcException(new Status(StatusCode.InvalidArgument, "idempotency_key e obrigatoria (ate 200 caracteres)."));
         }
 
-        var payloadHash = PayloadHash.Compute(request.ContaOrigemId, request.ContaDestinoId, request.ValorCentavos);
+        var payloadHash = PayloadHash.Compute(tipo, contaOrigemId, contaDestinoId, request.ValorCentavos);
         var operationId = Guid.CreateVersion7().ToString();
         var now = DateTime.UtcNow;
         var document = new OutboxDocument
         {
             Id = operationId,
+            TipoMovimentacao = tipo,
             IdempotencyKey = idempotencyKey,
             PayloadHash = payloadHash,
             CorrelationId = correlationId,
@@ -111,8 +145,8 @@ public sealed class MovimentacoesGrpcService : LedgerMovimentacoes.LedgerMovimen
             Attempts = 0,
             CreatedAtUtc = now,
             NextAttemptAtUtc = now,
-            ContaOrigemId = request.ContaOrigemId,
-            ContaDestinoId = request.ContaDestinoId,
+            ContaOrigemId = contaOrigemId ?? string.Empty,
+            ContaDestinoId = contaDestinoId ?? string.Empty,
             ValorCentavos = request.ValorCentavos,
         };
 
@@ -122,8 +156,9 @@ public sealed class MovimentacoesGrpcService : LedgerMovimentacoes.LedgerMovimen
             context.CancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation(
-            "Movimentacao {OperationId} aceita (idempotency={IdempotencyKey}, duplicada={Duplicada}).",
+            "Movimentacao {OperationId} aceita (tipo={Tipo}, idempotency={IdempotencyKey}, duplicada={Duplicada}).",
             added.Document.Id,
+            tipo,
             idempotencyKey,
             !added.Added);
 
@@ -199,6 +234,7 @@ public sealed class MovimentacoesGrpcService : LedgerMovimentacoes.LedgerMovimen
             ParceiroContaId = item.ParceiroContaId,
             DataHoraUtc = item.DataHoraUtc.ToString("O", CultureInfo.InvariantCulture),
             MesReferencia = item.MesReferencia,
+            Descritivo = item.Descritivo,
         }));
         return response;
     }

@@ -24,6 +24,18 @@ public sealed record CreateAccountResult(bool Created, AccountRow Account);
 
 public sealed class TransferService
 {
+    private sealed record LedgerEntryInsert(
+        Guid Id,
+        Guid OperationId,
+        Guid AccountId,
+        Guid ParceiroContaId,
+        string Tipo,
+        string Descritivo,
+        long ValorCentavos,
+        long SaldoAposCentavos,
+        string CorrelationId,
+        DateTime CreatedAt);
+
     private readonly NpgsqlDataSource _dataSource;
     private readonly ResiliencePipeline _pipeline;
 
@@ -42,18 +54,51 @@ public sealed class TransferService
 
     private async Task<TransferOutcome> ApplyCoreAsync(MovimentacaoSolicitada message, CancellationToken cancellationToken)
     {
+        var tipo = string.IsNullOrWhiteSpace(message.Tipo) ? MovimentacaoTipo.Transferencia : message.Tipo;
+
         if (!Guid.TryParse(message.OperationId, out var operationId) ||
-            !Guid.TryParse(message.ContaOrigemId, out var origemId) ||
-            !Guid.TryParse(message.ContaDestinoId, out var destinoId) ||
             operationId == Guid.Empty ||
-            origemId == Guid.Empty ||
-            destinoId == Guid.Empty ||
-            origemId == destinoId ||
             message.ValorCentavos <= 0 ||
             string.IsNullOrWhiteSpace(message.IdempotencyKey) ||
             string.IsNullOrWhiteSpace(message.PayloadHash))
         {
             return new TransferOutcome(TransferOutcomeKind.InvalidMessage, "MENSAGEM_INVALIDA");
+        }
+
+        Guid? origemId = null;
+        Guid? destinoId = null;
+        switch (tipo)
+        {
+            case MovimentacaoTipo.Transferencia:
+                if (!TryParseGuid(message.ContaOrigemId, out var o) || !TryParseGuid(message.ContaDestinoId, out var d) || o == d)
+                {
+                    return new TransferOutcome(TransferOutcomeKind.InvalidMessage, "MENSAGEM_INVALIDA");
+                }
+
+                origemId = o;
+                destinoId = d;
+                break;
+
+            case MovimentacaoTipo.Credito:
+                if (!TryParseGuid(message.ContaDestinoId, out var cd))
+                {
+                    return new TransferOutcome(TransferOutcomeKind.InvalidMessage, "MENSAGEM_INVALIDA");
+                }
+
+                destinoId = cd;
+                break;
+
+            case MovimentacaoTipo.Debito:
+                if (!TryParseGuid(message.ContaOrigemId, out var co))
+                {
+                    return new TransferOutcome(TransferOutcomeKind.InvalidMessage, "MENSAGEM_INVALIDA");
+                }
+
+                origemId = co;
+                break;
+
+            default:
+                return new TransferOutcome(TransferOutcomeKind.InvalidMessage, "TIPO_INVALIDO");
         }
 
         var computedHash = PayloadHash.Compute(message);
@@ -68,9 +113,9 @@ public sealed class TransferService
         var inserted = await connection.ExecuteAsync(
             """
             INSERT INTO operations
-                (id, idempotency_key, payload_hash, status, correlation_id, conta_origem_id, conta_destino_id, valor_centavos)
+                (id, idempotency_key, payload_hash, status, correlation_id, tipo, conta_origem_id, conta_destino_id, valor_centavos)
             VALUES
-                (@Id, @IdempotencyKey, @PayloadHash, 'Processing', @CorrelationId, @ContaOrigemId, @ContaDestinoId, @ValorCentavos)
+                (@Id, @IdempotencyKey, @PayloadHash, 'Processing', @CorrelationId, @Tipo, @ContaOrigemId, @ContaDestinoId, @ValorCentavos)
             ON CONFLICT DO NOTHING
             """,
             new
@@ -79,6 +124,7 @@ public sealed class TransferService
                 message.IdempotencyKey,
                 message.PayloadHash,
                 message.CorrelationId,
+                Tipo = tipo,
                 ContaOrigemId = origemId,
                 ContaDestinoId = destinoId,
                 message.ValorCentavos,
@@ -89,7 +135,7 @@ public sealed class TransferService
         {
             var existing = await connection.QuerySingleOrDefaultAsync<OperationRow>(
                 """
-                SELECT id, idempotency_key, payload_hash, status, correlation_id, error_code,
+                SELECT id, idempotency_key, payload_hash, status, correlation_id, error_code, tipo,
                        conta_origem_id, conta_destino_id, valor_centavos, created_at, processed_at
                 FROM operations
                 WHERE id = @Id OR idempotency_key = @IdempotencyKey
@@ -114,10 +160,16 @@ public sealed class TransferService
                 : new TransferOutcome(TransferOutcomeKind.AlreadyProcessed);
         }
 
-        var accountIds = new[] { origemId, destinoId }.OrderBy(static id => id).ToArray();
+        var accountIds = new[] { origemId, destinoId }
+            .Where(static id => id.HasValue)
+            .Select(static id => id!.Value)
+            .Distinct()
+            .OrderBy(static id => id)
+            .ToArray();
+
         var accounts = (await connection.QueryAsync<AccountRow>(
             """
-            SELECT id, nome, saldo_centavos, created_at
+            SELECT id, nome, saldo_centavos, saldo_reservado, created_at
             FROM accounts
             WHERE id = ANY(@Ids)
             ORDER BY id
@@ -126,79 +178,82 @@ public sealed class TransferService
             new { Ids = accountIds },
             transaction).ConfigureAwait(false)).ToList();
 
-        if (accounts.Count != 2)
+        if (accounts.Count != accountIds.Length)
         {
             await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            await RecordFailureAsync(operationId, message, "CONTA_NAO_ENCONTRADA", cancellationToken).ConfigureAwait(false);
+            await RecordFailureAsync(operationId, message, tipo, origemId, destinoId, "CONTA_NAO_ENCONTRADA", cancellationToken).ConfigureAwait(false);
             return new TransferOutcome(TransferOutcomeKind.BusinessFailure, "CONTA_NAO_ENCONTRADA");
         }
 
-        var origem = accounts.Single(account => account.Id == origemId);
-        if (origem.SaldoCentavos < message.ValorCentavos)
+        var now = DateTime.UtcNow;
+        var entries = new List<LedgerEntryInsert>();
+
+        if (origemId.HasValue)
         {
-            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            await RecordFailureAsync(operationId, message, "SALDO_INSUFICIENTE", cancellationToken).ConfigureAwait(false);
-            return new TransferOutcome(TransferOutcomeKind.BusinessFailure, "SALDO_INSUFICIENTE");
+            var origem = accounts.Single(account => account.Id == origemId.Value);
+            if (origem.SaldoCentavos - origem.SaldoReservado < message.ValorCentavos)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                await RecordFailureAsync(operationId, message, tipo, origemId, destinoId, "SALDO_INSUFICIENTE", cancellationToken).ConfigureAwait(false);
+                return new TransferOutcome(TransferOutcomeKind.BusinessFailure, "SALDO_INSUFICIENTE");
+            }
+
+            var origemSaldoApos = await connection.QuerySingleAsync<long>(
+                """
+                UPDATE accounts
+                SET saldo_centavos = saldo_centavos - @ValorCentavos
+                WHERE id = @ContaId AND (saldo_centavos - saldo_reservado) >= @ValorCentavos
+                RETURNING saldo_centavos
+                """,
+                new { message.ValorCentavos, ContaId = origemId.Value },
+                transaction).ConfigureAwait(false);
+
+            entries.Add(new LedgerEntryInsert(
+                Guid.CreateVersion7(),
+                operationId,
+                origemId.Value,
+                destinoId ?? origemId.Value,
+                "DEBITO",
+                MovimentacaoTipo.Descritivo(tipo),
+                message.ValorCentavos,
+                origemSaldoApos,
+                message.CorrelationId,
+                now));
         }
 
-        var origemSaldoApos = await connection.QuerySingleAsync<long>(
-            """
-            UPDATE accounts
-            SET saldo_centavos = saldo_centavos - @ValorCentavos
-            WHERE id = @ContaOrigemId AND saldo_centavos >= @ValorCentavos
-            RETURNING saldo_centavos
-            """,
-            new { message.ValorCentavos, ContaOrigemId = origemId },
-            transaction).ConfigureAwait(false);
+        if (destinoId.HasValue)
+        {
+            var destinoSaldoApos = await connection.QuerySingleAsync<long>(
+                """
+                UPDATE accounts
+                SET saldo_centavos = saldo_centavos + @ValorCentavos
+                WHERE id = @ContaId
+                RETURNING saldo_centavos
+                """,
+                new { message.ValorCentavos, ContaId = destinoId.Value },
+                transaction).ConfigureAwait(false);
 
-        var destinoSaldoApos = await connection.QuerySingleAsync<long>(
-            """
-            UPDATE accounts
-            SET saldo_centavos = saldo_centavos + @ValorCentavos
-            WHERE id = @ContaDestinoId
-            RETURNING saldo_centavos
-            """,
-            new { message.ValorCentavos, ContaDestinoId = destinoId },
-            transaction).ConfigureAwait(false);
-
-        var now = DateTime.UtcNow;
-        var debitEntryId = Guid.CreateVersion7();
-        var creditEntryId = Guid.CreateVersion7();
+            entries.Add(new LedgerEntryInsert(
+                Guid.CreateVersion7(),
+                operationId,
+                destinoId.Value,
+                origemId ?? destinoId.Value,
+                "CREDITO",
+                MovimentacaoTipo.Descritivo(tipo),
+                message.ValorCentavos,
+                destinoSaldoApos,
+                message.CorrelationId,
+                now));
+        }
 
         await connection.ExecuteAsync(
             """
             INSERT INTO ledger_entries
-                (id, operation_id, account_id, parceiro_conta_id, tipo, valor_centavos, saldo_apos_centavos, correlation_id, created_at)
+                (id, operation_id, account_id, parceiro_conta_id, tipo, descritivo, valor_centavos, saldo_apos_centavos, correlation_id, created_at)
             VALUES
-                (@Id, @OperationId, @AccountId, @ParceiroContaId, @Tipo, @ValorCentavos, @SaldoAposCentavos, @CorrelationId, @CreatedAt)
+                (@Id, @OperationId, @AccountId, @ParceiroContaId, @Tipo, @Descritivo, @ValorCentavos, @SaldoAposCentavos, @CorrelationId, @CreatedAt)
             """,
-            new[]
-            {
-                new
-                {
-                    Id = debitEntryId,
-                    OperationId = operationId,
-                    AccountId = origemId,
-                    ParceiroContaId = destinoId,
-                    Tipo = "DEBITO",
-                    message.ValorCentavos,
-                    SaldoAposCentavos = origemSaldoApos,
-                    message.CorrelationId,
-                    CreatedAt = now,
-                },
-                new
-                {
-                    Id = creditEntryId,
-                    OperationId = operationId,
-                    AccountId = destinoId,
-                    ParceiroContaId = origemId,
-                    Tipo = "CREDITO",
-                    message.ValorCentavos,
-                    SaldoAposCentavos = destinoSaldoApos,
-                    message.CorrelationId,
-                    CreatedAt = now,
-                },
-            },
+            entries,
             transaction).ConfigureAwait(false);
 
         await connection.ExecuteAsync(
@@ -206,7 +261,7 @@ public sealed class TransferService
             INSERT INTO pending_extrato_projection (entry_id)
             VALUES (@EntryId)
             """,
-            new[] { new { EntryId = debitEntryId }, new { EntryId = creditEntryId } },
+            entries.Select(static e => new { EntryId = e.Id }),
             transaction).ConfigureAwait(false);
 
         await connection.ExecuteAsync(
@@ -222,16 +277,23 @@ public sealed class TransferService
         return new TransferOutcome(TransferOutcomeKind.Applied);
     }
 
-    private async Task RecordFailureAsync(Guid operationId, MovimentacaoSolicitada message, string errorCode, CancellationToken cancellationToken)
+    private async Task RecordFailureAsync(
+        Guid operationId,
+        MovimentacaoSolicitada message,
+        string tipo,
+        Guid? origemId,
+        Guid? destinoId,
+        string errorCode,
+        CancellationToken cancellationToken)
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(
             """
             INSERT INTO operations
-                (id, idempotency_key, payload_hash, status, correlation_id, error_code,
+                (id, idempotency_key, payload_hash, status, correlation_id, error_code, tipo,
                  conta_origem_id, conta_destino_id, valor_centavos, processed_at)
             VALUES
-                (@Id, @IdempotencyKey, @PayloadHash, 'Failed', @CorrelationId, @ErrorCode,
+                (@Id, @IdempotencyKey, @PayloadHash, 'Failed', @CorrelationId, @ErrorCode, @Tipo,
                  @ContaOrigemId, @ContaDestinoId, @ValorCentavos, @ProcessedAt)
             ON CONFLICT (idempotency_key) DO NOTHING
             """,
@@ -242,11 +304,18 @@ public sealed class TransferService
                 message.PayloadHash,
                 message.CorrelationId,
                 ErrorCode = errorCode,
-                ContaOrigemId = Guid.Parse(message.ContaOrigemId),
-                ContaDestinoId = Guid.Parse(message.ContaDestinoId),
+                Tipo = tipo,
+                ContaOrigemId = origemId,
+                ContaDestinoId = destinoId,
                 message.ValorCentavos,
                 ProcessedAt = DateTime.UtcNow,
             }).ConfigureAwait(false);
+    }
+
+    private static bool TryParseGuid(string? value, out Guid guid)
+    {
+        guid = Guid.Empty;
+        return !string.IsNullOrWhiteSpace(value) && Guid.TryParse(value, out guid) && guid != Guid.Empty;
     }
 
     public async Task<CreateAccountResult> CreateAccountAsync(Guid id, string nome, long saldoInicialCentavos, CancellationToken cancellationToken)
@@ -265,7 +334,7 @@ public sealed class TransferService
 
                 var account = await connection.QuerySingleAsync<AccountRow>(
                     """
-                    SELECT id, nome, saldo_centavos, created_at
+                    SELECT id, nome, saldo_centavos, saldo_reservado, created_at
                     FROM accounts
                     WHERE id = @Id
                     """,
@@ -284,7 +353,7 @@ public sealed class TransferService
                 await using var connection = await _dataSource.OpenConnectionAsync(token).ConfigureAwait(false);
                 return await connection.QuerySingleOrDefaultAsync<AccountRow>(
                     """
-                    SELECT id, nome, saldo_centavos, created_at
+                    SELECT id, nome, saldo_centavos, saldo_reservado, created_at
                     FROM accounts
                     WHERE id = @Id
                     """,
@@ -301,7 +370,7 @@ public sealed class TransferService
                 await using var connection = await _dataSource.OpenConnectionAsync(token).ConfigureAwait(false);
                 return await connection.QuerySingleOrDefaultAsync<OperationRow>(
                     """
-                    SELECT id, idempotency_key, payload_hash, status, correlation_id, error_code,
+                    SELECT id, idempotency_key, payload_hash, status, correlation_id, error_code, tipo,
                            conta_origem_id, conta_destino_id, valor_centavos, created_at, processed_at
                     FROM operations
                     WHERE id = @Id

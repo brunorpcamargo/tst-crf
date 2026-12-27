@@ -21,6 +21,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
     private readonly RabbitMqOptions _rabbitOptions;
     private readonly ResilienceOptions _resilienceOptions;
     private readonly TransferService _transferService;
+    private readonly ReservaService _reservaService;
     private readonly RabbitMqPublisher _retryPublisher;
     private readonly ILogger<MovimentacoesConsumerWorker> _logger;
     private readonly SemaphoreSlim _concurrencyLimiter;
@@ -36,12 +37,14 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
         IOptions<ResilienceOptions> resilienceOptions,
         IConfiguration configuration,
         TransferService transferService,
+        ReservaService reservaService,
         RabbitMqPublisher retryPublisher,
         ILogger<MovimentacoesConsumerWorker> logger)
     {
         _rabbitOptions = rabbitOptions.Value;
         _resilienceOptions = resilienceOptions.Value;
         _transferService = transferService;
+        _reservaService = reservaService;
         _retryPublisher = retryPublisher;
         _logger = logger;
         var concurrency = Math.Max(1, configuration.GetValue<int?>("WORKER_CONCURRENCY") ?? 2);
@@ -162,12 +165,12 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
 
                 try
                 {
-                    var outcome = await _transferService.ApplyAsync(message, _stoppingToken).ConfigureAwait(false);
+                    var outcome = await ApplyAsync(message, _stoppingToken).ConfigureAwait(false);
                     switch (outcome.Kind)
                     {
                         case TransferOutcomeKind.Applied:
                             Ack(args.DeliveryTag);
-                            _logger.LogInformation("Transferencia aplicada com sucesso.");
+                            _logger.LogInformation("Movimentacao aplicada com sucesso.");
                             break;
                         case TransferOutcomeKind.AlreadyProcessed:
                             Ack(args.DeliveryTag);
@@ -175,7 +178,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
                             break;
                         case TransferOutcomeKind.BusinessFailure:
                             Ack(args.DeliveryTag);
-                            _logger.LogWarning("Transferencia rejeitada por regra de negocio: {ErrorCode}.", outcome.ErrorCode);
+                            _logger.LogWarning("Movimentacao rejeitada por regra de negocio: {ErrorCode}.", outcome.ErrorCode);
                             break;
                         default:
                             _logger.LogWarning("Mensagem invalida/conflitante: {ErrorCode}; enviando para DLQ.", outcome.ErrorCode);
@@ -197,6 +200,104 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
         {
             _concurrencyLimiter.Release();
         }
+    }
+
+    private Task<TransferOutcome> ApplyAsync(MovimentacaoSolicitada message, CancellationToken cancellationToken)
+    {
+        var tipo = string.IsNullOrWhiteSpace(message.Tipo) ? MovimentacaoTipo.Transferencia : message.Tipo;
+        return tipo == MovimentacaoTipo.Credito
+            ? _transferService.ApplyAsync(message, cancellationToken)
+            : ApplyViaReservaAsync(message, tipo, cancellationToken);
+    }
+
+    private async Task<TransferOutcome> ApplyViaReservaAsync(MovimentacaoSolicitada message, string tipo, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(message.OperationId, out var reservaId) || reservaId == Guid.Empty ||
+            !Guid.TryParse(message.ContaOrigemId, out var contaId) || contaId == Guid.Empty)
+        {
+            return new TransferOutcome(TransferOutcomeKind.InvalidMessage, "MENSAGEM_INVALIDA");
+        }
+
+        var destinoId = tipo == MovimentacaoTipo.Transferencia && Guid.TryParse(message.ContaDestinoId, out var d) && d != Guid.Empty
+            ? d
+            : (Guid?)null;
+
+        var payloadHash = PayloadHash.ComputeReserva(contaId.ToString(), message.ValorCentavos);
+        var reservaSolicitada = new ReservaSolicitada(
+            reservaId.ToString(),
+            contaId.ToString(),
+            message.ValorCentavos,
+            message.IdempotencyKey,
+            payloadHash,
+            message.CorrelationId,
+            DateTime.UtcNow.AddMinutes(30),
+            tipo,
+            destinoId?.ToString());
+
+        // Fase 1 — hold.
+        var reservaOutcome = await _reservaService.ReservarAsync(reservaSolicitada, cancellationToken).ConfigureAwait(false);
+        if (reservaOutcome.Kind == ReservaOutcomeKind.Efetivada)
+        {
+            PublishReservaEvent(
+                RabbitMqTopology.ReservaRoutingEfetivada,
+                new ReservaEfetivada(reservaId.ToString(), contaId.ToString(), message.ValorCentavos, message.CorrelationId),
+                message.CorrelationId,
+                reservaId.ToString());
+        }
+        else if (reservaOutcome.Kind is ReservaOutcomeKind.SaldoInsuficiente or ReservaOutcomeKind.ContaNaoEncontrada)
+        {
+            return new TransferOutcome(TransferOutcomeKind.BusinessFailure, reservaOutcome.ErrorCode);
+        }
+        else if (reservaOutcome.Kind != ReservaOutcomeKind.JaEfetivada)
+        {
+            return new TransferOutcome(TransferOutcomeKind.InvalidMessage, reservaOutcome.ErrorCode);
+        }
+
+        // Fase 2 — liquidação.
+        var confirmOutcome = await _reservaService.ConfirmarAsync(
+            new ReservaConfirmar(reservaId.ToString(), message.IdempotencyKey, message.CorrelationId),
+            cancellationToken).ConfigureAwait(false);
+
+        if (confirmOutcome.Kind == ReservaOutcomeKind.Confirmada)
+        {
+            PublishReservaEvent(
+                RabbitMqTopology.ReservaRoutingConfirmada,
+                new ReservaConfirmada(reservaId.ToString(), contaId.ToString(), message.ValorCentavos, message.CorrelationId),
+                message.CorrelationId,
+                reservaId.ToString());
+            return new TransferOutcome(TransferOutcomeKind.Applied);
+        }
+
+        if (confirmOutcome.Kind == ReservaOutcomeKind.JaConfirmada)
+        {
+            return new TransferOutcome(TransferOutcomeKind.AlreadyProcessed);
+        }
+
+        // Falha na liquidação — compensação (libera o hold).
+        await _reservaService.LiberarAsync(
+            new ReservaLiberar(reservaId.ToString(), "falha_confirmacao", message.IdempotencyKey, message.CorrelationId),
+            cancellationToken).ConfigureAwait(false);
+
+        return new TransferOutcome(TransferOutcomeKind.BusinessFailure, confirmOutcome.ErrorCode);
+    }
+
+    private void PublishReservaEvent(string routingKey, object payload, string correlationId, string messageId)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
+        var headers = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["x-correlation-id"] = Encoding.UTF8.GetBytes(correlationId),
+        };
+
+        _retryPublisher.Publish(
+            body,
+            messageId,
+            correlationId,
+            null,
+            headers,
+            exchange: RabbitMqTopology.ReservaExchange,
+            routingKey: routingKey,
+            retryQueue: RabbitMqTopology.RetryQueue);
     }
 
     private async Task RetryOrDeadLetterAsync(

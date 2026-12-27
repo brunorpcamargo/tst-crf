@@ -100,27 +100,27 @@ public sealed class OutboxPublisherWorker : BackgroundService
 
             try
             {
-                var message = new MovimentacaoSolicitada(
-                    document.Id,
-                    document.IdempotencyKey,
-                    document.PayloadHash,
-                    document.ContaOrigemId,
-                    document.ContaDestinoId,
-                    document.ValorCentavos,
-                    document.CorrelationId);
-
-                var body = JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
+                var (body, exchange, routingKey) = BuildPayload(document);
                 var headers = new Dictionary<string, object>(StringComparer.Ordinal)
                 {
                     ["x-correlation-id"] = Encoding.UTF8.GetBytes(document.CorrelationId),
                     ["x-idempotency-key"] = Encoding.UTF8.GetBytes(document.IdempotencyKey),
                     ["x-payload-hash"] = Encoding.UTF8.GetBytes(document.PayloadHash),
                     ["x-attempt"] = Encoding.UTF8.GetBytes(document.Attempts.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                    ["x-message-type"] = Encoding.UTF8.GetBytes(document.Tipo),
                 };
 
-                _publisher.Publish(body, document.Id, document.CorrelationId, document.TraceParent, headers);
+                _publisher.Publish(
+                    body,
+                    document.Id,
+                    document.CorrelationId,
+                    document.TraceParent,
+                    headers,
+                    exchange: exchange,
+                    routingKey: routingKey,
+                    retryQueue: RabbitMqTopology.RetryQueue);
                 await _store.MarkPublishedAsync(document.Id, leaseOwner, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
-                _logger.LogInformation("Evento publicado no RabbitMQ.");
+                _logger.LogInformation("Evento {Tipo} publicado no RabbitMQ.", document.Tipo);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -138,4 +138,22 @@ public sealed class OutboxPublisherWorker : BackgroundService
             }
         }
     }
+
+    private static (byte[] Body, string Exchange, string RoutingKey) BuildPayload(OutboxDocument document)
+    {
+        return (
+            JsonSerializer.SerializeToUtf8Bytes(new MovimentacaoSolicitada(
+                document.Id,
+                document.IdempotencyKey,
+                document.PayloadHash,
+                document.TipoMovimentacao,
+                NullIfEmpty(document.ContaOrigemId),
+                NullIfEmpty(document.ContaDestinoId),
+                document.ValorCentavos,
+                document.CorrelationId)),
+            RabbitMqTopology.Exchange,
+            RabbitMqTopology.RoutingKey);
+    }
+
+    private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }

@@ -4,7 +4,7 @@ public sealed record CriarContaRequest(string Id, string Nome, long SaldoInicial
 
 public sealed record CriarContaResponse(string Id, string Nome, long SaldoCentavos, bool Criada);
 
-public sealed record MovimentacaoRequest(string ContaOrigemId, string ContaDestinoId, long ValorCentavos);
+public sealed record MovimentacaoRequest(string Tipo, string? ContaOrigemId, string? ContaDestinoId, long ValorCentavos);
 
 public sealed record MovimentacaoAcceptedResponse(string OperationId, string Status, string CorrelationId);
 
@@ -22,7 +22,8 @@ public sealed record ExtratoItemResponse(
     long SaldoAposCentavos,
     string ParceiroContaId,
     DateTime DataHoraUtc,
-    string MesReferencia);
+    string MesReferencia,
+    string Descritivo);
 
 public sealed record ExtratoResponse(string ContaId, string? MesReferencia, IReadOnlyList<ExtratoItemResponse> Itens);
 

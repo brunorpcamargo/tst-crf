@@ -36,7 +36,7 @@ public sealed class ExtratoProjectionService
         var pending = (await connection.QueryAsync<PendingExtratoRow>(
             """
             SELECT p.entry_id, p.attempts, l.account_id, l.operation_id, l.correlation_id,
-                   l.tipo, l.valor_centavos, l.saldo_apos_centavos, l.parceiro_conta_id, l.created_at
+                   l.tipo, l.descritivo, l.valor_centavos, l.saldo_apos_centavos, l.parceiro_conta_id, l.created_at
             FROM pending_extrato_projection p
             JOIN ledger_entries l ON l.id = p.entry_id
             WHERE p.sent_at IS NULL
@@ -95,6 +95,7 @@ public sealed class ExtratoProjectionService
             OperationId = row.OperationId.ToString(),
             CorrelationId = row.CorrelationId,
             Tipo = row.Tipo,
+            Descritivo = row.Descritivo,
             ValorCentavos = row.ValorCentavos,
             SaldoAposCentavos = row.SaldoAposCentavos,
             ParceiroContaId = row.ParceiroContaId.ToString(),

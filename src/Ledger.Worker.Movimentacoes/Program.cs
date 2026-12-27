@@ -82,10 +82,12 @@ builder.Services.AddSingleton<IOutboxStore, MongoOutboxStore>();
 builder.Services.AddSingleton<ResiliencePipelineFactory>();
 builder.Services.AddSingleton<MongoExtratoStore>();
 builder.Services.AddSingleton<TransferService>();
+builder.Services.AddSingleton<ReservaService>();
 builder.Services.AddSingleton<ExtratoProjectionService>();
 builder.Services.AddSingleton(sp => new RabbitMqPublisher(sp.GetRequiredService<IOptions<RabbitMqOptions>>().Value));
 builder.Services.AddHostedService<ExtratoProjectionWorker>();
 builder.Services.AddHostedService<MovimentacoesConsumerWorker>();
+builder.Services.AddHostedService<ReservaExpirationWorker>();
 
 var app = builder.Build();
 

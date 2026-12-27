@@ -16,7 +16,16 @@ public sealed class RabbitMqPublisher : IDisposable
         _factory = RabbitMqConnectionFactory.Create(options);
     }
 
-    public void Publish(byte[] body, string messageId, string correlationId, string? traceParent, IDictionary<string, object> headers, string? expirationMs = null)
+    public void Publish(
+        byte[] body,
+        string messageId,
+        string correlationId,
+        string? traceParent,
+        IDictionary<string, object> headers,
+        string? expirationMs = null,
+        string exchange = RabbitMqTopology.Exchange,
+        string routingKey = RabbitMqTopology.RoutingKey,
+        string retryQueue = RabbitMqTopology.RetryQueue)
     {
         lock (_sync)
         {
@@ -39,8 +48,8 @@ public sealed class RabbitMqPublisher : IDisposable
             }
 
             channel.BasicPublish(
-                exchange: expirationMs is null ? RabbitMqTopology.Exchange : string.Empty,
-                routingKey: expirationMs is null ? RabbitMqTopology.RoutingKey : RabbitMqTopology.RetryQueue,
+                exchange: expirationMs is null ? exchange : string.Empty,
+                routingKey: expirationMs is null ? routingKey : retryQueue,
                 mandatory: false,
                 basicProperties: properties,
                 body: body);

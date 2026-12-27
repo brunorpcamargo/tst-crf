@@ -60,7 +60,8 @@ public static class ExtratoEndpoint
             item.SaldoAposCentavos,
             item.ParceiroContaId,
             DateTime.Parse(item.DataHoraUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-            item.MesReferencia)).ToArray();
+            item.MesReferencia,
+            item.Descritivo)).ToArray();
 
         return Results.Ok(new ExtratoResponse(contaId, string.IsNullOrWhiteSpace(mes) ? null : mes, items));
     }

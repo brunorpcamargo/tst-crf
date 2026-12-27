@@ -26,14 +26,40 @@ public static class TransferenciasEndpoints
             return Results.BadRequest(new ErrorResponse("IDEMPOTENCY_KEY_OBRIGATORIA", "Header X-Idempotency-Key e obrigatorio (ate 200 caracteres).", correlationId));
         }
 
-        if (!Guid.TryParse(request.ContaOrigemId, out _) || !Guid.TryParse(request.ContaDestinoId, out _))
+        var tipo = string.IsNullOrWhiteSpace(request.Tipo) ? MovimentacaoTipo.Transferencia : request.Tipo;
+        switch (tipo)
         {
-            return Results.BadRequest(new ErrorResponse("VALIDACAO", "Contas de origem e destino devem ser UUIDs validos.", correlationId));
-        }
+            case MovimentacaoTipo.Transferencia:
+                if (!Guid.TryParse(request.ContaOrigemId, out _) || !Guid.TryParse(request.ContaDestinoId, out _))
+                {
+                    return Results.BadRequest(new ErrorResponse("VALIDACAO", "Contas de origem e destino devem ser UUIDs validos.", correlationId));
+                }
 
-        if (string.Equals(request.ContaOrigemId, request.ContaDestinoId, StringComparison.OrdinalIgnoreCase))
-        {
-            return Results.BadRequest(new ErrorResponse("VALIDACAO", "Conta de origem e destino devem ser diferentes.", correlationId));
+                if (string.Equals(request.ContaOrigemId, request.ContaDestinoId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Results.BadRequest(new ErrorResponse("VALIDACAO", "Conta de origem e destino devem ser diferentes.", correlationId));
+                }
+
+                break;
+
+            case MovimentacaoTipo.Credito:
+                if (!Guid.TryParse(request.ContaDestinoId, out _))
+                {
+                    return Results.BadRequest(new ErrorResponse("VALIDACAO", "contaDestinoId deve ser um UUID valido.", correlationId));
+                }
+
+                break;
+
+            case MovimentacaoTipo.Debito:
+                if (!Guid.TryParse(request.ContaOrigemId, out _))
+                {
+                    return Results.BadRequest(new ErrorResponse("VALIDACAO", "contaOrigemId deve ser um UUID valido.", correlationId));
+                }
+
+                break;
+
+            default:
+                return Results.BadRequest(new ErrorResponse("VALIDACAO", "tipo deve ser transferencia, credito ou debito.", correlationId));
         }
 
         if (request.ValorCentavos <= 0)
@@ -44,8 +70,9 @@ public static class TransferenciasEndpoints
         var response = await grpc.SolicitarMovimentacaoAsync(
             new SolicitarMovimentacaoGrpcRequest
             {
-                ContaOrigemId = request.ContaOrigemId,
-                ContaDestinoId = request.ContaDestinoId,
+                Tipo = tipo,
+                ContaOrigemId = request.ContaOrigemId ?? string.Empty,
+                ContaDestinoId = request.ContaDestinoId ?? string.Empty,
                 ValorCentavos = request.ValorCentavos,
                 IdempotencyKey = idempotencyKey,
                 CorrelationId = correlationId,
