@@ -1,0 +1,304 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Ledger - Stress E2E (BFF)">
+      <stringProp name="TestPlan.comments">Teste E2E via BFF: gera em runtime 50 contas com UUID v4 e 2000 operacoes (transferencia/credito/debito randomicos) sobre essas contas. Parametros via -J: host, port, scheme, runId, resultsDir, accounts, operations, threads, loops, rampup, thinkTime, thinkTimeJitter, initialBalanceCents, minAmountCents, maxAmountCents, weightTransfer, weightCredit, weightDebit, connectTimeout, responseTimeout, maxLatencyMs.</stringProp>
+      <boolProp name="TestPlan.tearDown_on_shutdown">true</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+    </TestPlan>
+    <hashTree>
+      <ConfigTestElement guiclass="HttpDefaultsGui" testclass="ConfigTestElement" testname="HTTP Request Defaults (BFF)">
+        <stringProp name="HTTPSampler.connect_timeout">${__P(connectTimeout,5000)}</stringProp>
+        <stringProp name="HTTPSampler.response_timeout">${__P(responseTimeout,15000)}</stringProp>
+        <stringProp name="HTTPSampler.domain">${__P(host,bff)}</stringProp>
+        <stringProp name="HTTPSampler.port">${__P(port,8080)}</stringProp>
+        <stringProp name="HTTPSampler.protocol">${__P(scheme,http)}</stringProp>
+        <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+        <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+          <collectionProp name="Arguments.arguments"/>
+        </elementProp>
+        <stringProp name="HTTPSampler.implementation"></stringProp>
+      </ConfigTestElement>
+      <hashTree/>
+      <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Headers padrao">
+        <collectionProp name="HeaderManager.headers">
+          <elementProp name="" elementType="Header">
+            <stringProp name="Header.name">Content-Type</stringProp>
+            <stringProp name="Header.value">application/json</stringProp>
+          </elementProp>
+          <elementProp name="" elementType="Header">
+            <stringProp name="Header.name">Accept</stringProp>
+            <stringProp name="Header.value">application/json</stringProp>
+          </elementProp>
+        </collectionProp>
+      </HeaderManager>
+      <hashTree/>
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="setUp - Criar contas (BFF)">
+        <intProp name="ThreadGroup.num_threads">1</intProp>
+        <intProp name="ThreadGroup.ramp_time">1</intProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">${__P(accounts,50)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Gerar UUID v4 da conta" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">def accounts = props.get(&quot;ledger.e2e.accounts&quot;)
+if (accounts == null) {
+    accounts = new java.util.concurrent.CopyOnWriteArrayList()
+    props.put(&quot;ledger.e2e.accounts&quot;, accounts)
+}
+def seqObj = props.get(&quot;ledger.e2e.accountSeq&quot;)
+def seq = seqObj == null ? 1 : ((Number) seqObj).intValue() + 1
+props.put(&quot;ledger.e2e.accountSeq&quot;, Integer.valueOf(seq))
+
+def id = java.util.UUID.randomUUID().toString()
+accounts.add(id)
+vars.put(&quot;contaId&quot;, id)
+vars.put(&quot;contaNome&quot;, &quot;e2e-conta-&quot; + seq + &quot;-&quot; + id.substring(0, 8))
+vars.put(&quot;saldoInicialCentavos&quot;, props.getProperty(&quot;initialBalanceCents&quot;, &quot;100000000&quot;))</stringProp>
+        </JSR223PreProcessor>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST /mobile/v1/clientes" enabled="true">
+          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+          <stringProp name="HTTPSampler.path">${__P(accountsPath,/mobile/v1/clientes)}</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">{&quot;id&quot;:&quot;${contaId}&quot;,&quot;nome&quot;:&quot;${contaNome}&quot;,&quot;saldoInicialCentavos&quot;:${saldoInicialCentavos}}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Header de correlacao (conta)" enabled="true">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-Correlation-Id</stringProp>
+                <stringProp name="Header.value">${__P(runId,latest)}-create-${contaId}</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Status 200 (criar conta)" enabled="true">
+            <collectionProp name="Asserion.test_strings">
+              <stringProp name="88348176">^200$</stringProp>
+            </collectionProp>
+            <stringProp name="Assertion.custom_message">Esperado HTTP 200 em POST /mobile/v1/clientes</stringProp>
+            <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+            <boolProp name="Assertion.assume_success">false</boolProp>
+            <intProp name="Assertion.test_type">1</intProp>
+          </ResponseAssertion>
+          <hashTree/>
+          <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="Registrar conta criada" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">def code = prev.getResponseCode()
+if (code != null &amp;&amp; code.toString() == &quot;200&quot;) {
+    def runId = props.getProperty(&quot;runId&quot;, &quot;latest&quot;)
+    def resultsDir = props.getProperty(&quot;resultsDir&quot;, &quot;/results&quot;)
+    def path = new java.io.File(resultsDir, &quot;contas-&quot; + runId + &quot;.csv&quot;).toPath()
+    def line = vars.get(&quot;contaId&quot;) + &quot;,&quot; + vars.get(&quot;contaNome&quot;) + &quot;,&quot; + vars.get(&quot;saldoInicialCentavos&quot;) + &quot;\n&quot;
+    synchronized (props) {
+        if (path.getParent() != null) {
+            java.nio.file.Files.createDirectories(path.getParent())
+        }
+        if (!java.nio.file.Files.exists(path)) {
+            java.nio.file.Files.write(path, &quot;contaId,nome,saldoInicialCentavos\n&quot;.getBytes(&quot;UTF-8&quot;), java.nio.file.StandardOpenOption.CREATE_NEW)
+        }
+        java.nio.file.Files.write(path, line.getBytes(&quot;UTF-8&quot;), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+    }
+}</stringProp>
+          </JSR223PostProcessor>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="E2E - Movimentacoes (BFF)">
+        <stringProp name="ThreadGroup.num_threads">${__P(threads,10)}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">${__P(rampup,1)}</stringProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">${__P(loops,200)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <UniformRandomTimer guiclass="UniformRandomTimerGui" testclass="UniformRandomTimer" testname="Think Time" enabled="true">
+          <stringProp name="ConstantTimer.delay">${__P(thinkTime,50)}</stringProp>
+          <stringProp name="RandomTimer.range">${__P(thinkTimeJitter,20)}</stringProp>
+        </UniformRandomTimer>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST /mobile/v1/transferencias" enabled="true">
+          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+          <stringProp name="HTTPSampler.path">${__P(movementsPath,/mobile/v1/transferencias)}</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${requestBody}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Sortear operacao (tipo, contas, valor)" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">def accountsObj = props.get(&quot;ledger.e2e.accounts&quot;)
+if (accountsObj == null) {
+    throw new IllegalStateException(&quot;Nenhuma conta criada no setUp (ledger.e2e.accounts vazio).&quot;)
+}
+def accounts = (java.util.List) accountsObj
+int n = accounts.size()
+if (n &lt; 2) {
+    throw new IllegalStateException(&quot;Sao necessarias ao menos 2 contas para o teste E2E (obtido: &quot; + n + &quot;).&quot;)
+}
+
+def rnd = java.util.concurrent.ThreadLocalRandom.current()
+def runId = props.getProperty(&quot;runId&quot;, &quot;latest&quot;)
+int wT = Integer.parseInt(props.getProperty(&quot;weightTransfer&quot;, &quot;50&quot;))
+int wC = Integer.parseInt(props.getProperty(&quot;weightCredit&quot;, &quot;25&quot;))
+int wD = Integer.parseInt(props.getProperty(&quot;weightDebit&quot;, &quot;25&quot;))
+int totalWeight = wT + wC + wD
+if (totalWeight &lt;= 0) {
+    throw new IllegalStateException(&quot;Soma dos pesos (weightTransfer+weightCredit+weightDebit) deve ser maior que zero.&quot;)
+}
+int pick = rnd.nextInt(totalWeight)
+String tipo
+if (pick &lt; wT) {
+    tipo = &quot;Transferencia&quot;
+} else if (pick &lt; wT + wC) {
+    tipo = &quot;Credito&quot;
+} else {
+    tipo = &quot;Debito&quot;
+}
+
+long minAmt = Long.parseLong(props.getProperty(&quot;minAmountCents&quot;, &quot;100&quot;))
+long maxAmt = Long.parseLong(props.getProperty(&quot;maxAmountCents&quot;, &quot;5000&quot;))
+if (maxAmt &lt; minAmt) {
+    maxAmt = minAmt
+}
+int span = (int) (maxAmt - minAmt + 1L)
+long valor = minAmt + rnd.nextInt(span)
+
+String origem = &quot;&quot;
+String destino = &quot;&quot;
+if (tipo == &quot;Transferencia&quot;) {
+    int i = rnd.nextInt(n)
+    int j = (i + 1 + rnd.nextInt(n - 1)) % n
+    origem = (String) accounts.get(i)
+    destino = (String) accounts.get(j)
+} else if (tipo == &quot;Credito&quot;) {
+    destino = (String) accounts.get(rnd.nextInt(n))
+} else {
+    origem = (String) accounts.get(rnd.nextInt(n))
+}
+
+String corr = runId + &quot;-&quot; + java.util.UUID.randomUUID().toString()
+String idem = runId + &quot;-&quot; + java.util.UUID.randomUUID().toString()
+String body
+if (tipo == &quot;Transferencia&quot;) {
+    body = &apos;{&quot;tipo&quot;:&quot;transferencia&quot;,&quot;contaOrigemId&quot;:&quot;&apos; + origem + &apos;&quot;,&quot;contaDestinoId&quot;:&quot;&apos; + destino + &apos;&quot;,&quot;valorCentavos&quot;:&apos; + valor + &apos;}&apos;
+} else if (tipo == &quot;Credito&quot;) {
+    body = &apos;{&quot;tipo&quot;:&quot;credito&quot;,&quot;contaOrigemId&quot;:null,&quot;contaDestinoId&quot;:&quot;&apos; + destino + &apos;&quot;,&quot;valorCentavos&quot;:&apos; + valor + &apos;}&apos;
+} else {
+    body = &apos;{&quot;tipo&quot;:&quot;debito&quot;,&quot;contaOrigemId&quot;:&quot;&apos; + origem + &apos;&quot;,&quot;contaDestinoId&quot;:null,&quot;valorCentavos&quot;:&apos; + valor + &apos;}&apos;
+}
+
+vars.put(&quot;tipo&quot;, tipo)
+vars.put(&quot;contaOrigemId&quot;, origem)
+vars.put(&quot;contaDestinoId&quot;, destino)
+vars.put(&quot;valorCentavos&quot;, String.valueOf(valor))
+vars.put(&quot;correlationId&quot;, corr)
+vars.put(&quot;idempotencyKey&quot;, idem)
+vars.put(&quot;requestBody&quot;, body)</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Headers de rastreio e idempotencia" enabled="true">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-Correlation-Id</stringProp>
+                <stringProp name="Header.value">${correlationId}</stringProp>
+              </elementProp>
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">X-Idempotency-Key</stringProp>
+                <stringProp name="Header.value">${idempotencyKey}</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Status 202" enabled="true">
+            <collectionProp name="Asserion.test_strings">
+              <stringProp name="88348238">^202$</stringProp>
+            </collectionProp>
+            <stringProp name="Assertion.custom_message">Esperado HTTP 202 em POST /mobile/v1/transferencias</stringProp>
+            <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+            <boolProp name="Assertion.assume_success">false</boolProp>
+            <intProp name="Assertion.test_type">1</intProp>
+          </ResponseAssertion>
+          <hashTree/>
+          <DurationAssertion guiclass="DurationAssertionGui" testclass="DurationAssertion" testname="Latencia maxima" enabled="true">
+            <stringProp name="DurationAssertion.duration">${__P(maxLatencyMs,10000)}</stringProp>
+          </DurationAssertion>
+          <hashTree/>
+          <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="Registrar operacao aceita" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">def code = prev.getResponseCode()
+if (code != null &amp;&amp; code.toString() == &quot;202&quot;) {
+    def response = prev.getResponseDataAsString()
+    def matcher = (response =~ /&quot;operationId&quot;\s*:\s*&quot;([^&quot;]+)&quot;/)
+    def operationId = matcher.find() ? matcher.group(1) : &quot;&quot;
+    vars.put(&quot;operationId&quot;, operationId)
+
+    def runId = props.getProperty(&quot;runId&quot;, &quot;latest&quot;)
+    def resultsDir = props.getProperty(&quot;resultsDir&quot;, &quot;/results&quot;)
+    def line = [operationId, vars.get(&quot;tipo&quot;), vars.get(&quot;contaOrigemId&quot;) ?: &quot;&quot;, vars.get(&quot;contaDestinoId&quot;) ?: &quot;&quot;, vars.get(&quot;valorCentavos&quot;), vars.get(&quot;correlationId&quot;)].join(&quot;,&quot;) + &quot;\n&quot;
+    def path = new java.io.File(resultsDir, &quot;operacoes-&quot; + runId + &quot;.csv&quot;).toPath()
+    synchronized (props) {
+        if (path.getParent() != null) {
+            java.nio.file.Files.createDirectories(path.getParent())
+        }
+        if (!java.nio.file.Files.exists(path)) {
+            java.nio.file.Files.write(path, &quot;operationId,tipo,contaOrigemId,contaDestinoId,valorCentavos,correlationId\n&quot;.getBytes(&quot;UTF-8&quot;), java.nio.file.StandardOpenOption.CREATE_NEW)
+        }
+        java.nio.file.Files.write(path, line.getBytes(&quot;UTF-8&quot;), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+    }
+}</stringProp>
+          </JSR223PostProcessor>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>

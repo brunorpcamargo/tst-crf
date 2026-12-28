@@ -423,7 +423,7 @@ services:
     # e chama o jmeter direto, respeitando JVM_ARGS do container.
     entrypoint: ["jmeter"]
     depends_on:
-      api:
+      bff:
         condition: service_healthy
     environment:
       JVM_ARGS: "${JMETER_JVM_ARGS:--Xms512m -Xmx1g}"

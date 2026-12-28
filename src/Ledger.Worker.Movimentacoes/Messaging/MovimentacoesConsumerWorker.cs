@@ -109,7 +109,10 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
 
     private void OnReceived(object? model, BasicDeliverEventArgs args)
     {
-        var task = ProcessMessageAsync(args);
+        // O buffer de Body pertence ao RabbitMQ.Client e pode ser reutilizado apos o callback retornar.
+        // Como o processamento roda em background, copiamos o payload antes de sair do callback.
+        var body = args.Body.ToArray();
+        var task = ProcessMessageAsync(args, body);
         _inflight.TryAdd(task, 0);
         _ = task.ContinueWith(
             completed => _inflight.TryRemove(completed, out _),
@@ -118,7 +121,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
             TaskScheduler.Default);
     }
 
-    private async Task ProcessMessageAsync(BasicDeliverEventArgs args)
+    private async Task ProcessMessageAsync(BasicDeliverEventArgs args, byte[] body)
     {
         try
         {
@@ -148,7 +151,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
                 MovimentacaoSolicitada? message;
                 try
                 {
-                    message = JsonSerializer.Deserialize<MovimentacaoSolicitada>(args.Body.Span, JsonOptions);
+                    message = JsonSerializer.Deserialize<MovimentacaoSolicitada>(body, JsonOptions);
                 }
                 catch (JsonException ex)
                 {
@@ -192,7 +195,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
                 }
                 catch (Exception ex)
                 {
-                    await RetryOrDeadLetterAsync(args, message, retryCount, correlationId, ex).ConfigureAwait(false);
+                    await RetryOrDeadLetterAsync(args, body, message, retryCount, correlationId, ex).ConfigureAwait(false);
                 }
             }
         }
@@ -302,6 +305,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
 
     private async Task RetryOrDeadLetterAsync(
         BasicDeliverEventArgs args,
+        byte[] body,
         MovimentacaoSolicitada message,
         int retryCount,
         string correlationId,
@@ -323,7 +327,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
         try
         {
             _retryPublisher.Publish(
-                args.Body.ToArray(),
+                body,
                 args.BasicProperties.MessageId ?? message.OperationId,
                 correlationId,
                 ReadStringHeader(args.BasicProperties.Headers, CorrelationHeaders.TraceParent),

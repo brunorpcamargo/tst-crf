@@ -26,7 +26,7 @@ public static class TransferenciasEndpoints
             return Results.BadRequest(new ErrorResponse("IDEMPOTENCY_KEY_OBRIGATORIA", "Header X-Idempotency-Key e obrigatorio (ate 200 caracteres).", correlationId));
         }
 
-        var tipo = string.IsNullOrWhiteSpace(request.Tipo) ? MovimentacaoTipo.Transferencia : request.Tipo;
+        var tipo = NormalizeTipo(request.Tipo);
         switch (tipo)
         {
             case MovimentacaoTipo.Transferencia:
@@ -83,6 +83,32 @@ public static class TransferenciasEndpoints
         return Results.Json(
             new MovimentacaoAcceptedResponse(response.OperationId, response.Status, response.CorrelationId),
             statusCode: StatusCodes.Status202Accepted);
+    }
+
+    private static string NormalizeTipo(string? tipo)
+    {
+        if (string.IsNullOrWhiteSpace(tipo))
+        {
+            return MovimentacaoTipo.Transferencia;
+        }
+
+        var trimmed = tipo.Trim();
+        if (trimmed.Equals(MovimentacaoTipo.Transferencia, StringComparison.OrdinalIgnoreCase))
+        {
+            return MovimentacaoTipo.Transferencia;
+        }
+
+        if (trimmed.Equals(MovimentacaoTipo.Credito, StringComparison.OrdinalIgnoreCase))
+        {
+            return MovimentacaoTipo.Credito;
+        }
+
+        if (trimmed.Equals(MovimentacaoTipo.Debito, StringComparison.OrdinalIgnoreCase))
+        {
+            return MovimentacaoTipo.Debito;
+        }
+
+        return trimmed;
     }
 
     private static async Task<IResult> GetStatusAsync(

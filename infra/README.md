@@ -253,6 +253,69 @@ SEED_SALDO_INICIAL_CENTAVOS=10000000 make seed         # saldo inicial de cada c
 
 O CSV gerado tem colunas `contaOrigemId,contaDestinoId,valorCentavos` e organiza as transferências como um ciclo `A->B->C->...->A`, mantendo os saldos aproximadamente constantes. Com `SEED_CREATE_ACCOUNTS=1`, o script envia `POST ${SEED_API_BASE_URL:-http://127.0.0.1:${API_PORT}}${SEED_ACCOUNTS_PATH}` (default `/api/v1/clientes`) com o body de `SEED_ACCOUNTS_BODY_TEMPLATE` (default `{"id":"{{id}}","nome":"{{name}}","saldoInicialCentavos":{{saldo}}}`). Sem `SEED_CREATE_ACCOUNTS`, apenas o CSV é gerado e as contas devem existir na API antes do teste.
 
+### Teste E2E via BFF (`stress-test-e2e.jmx`)
+
+Diferente do teste de stress acima (que atinge a API em `/api/v1/...`), o
+`stress-test-e2e.jmx` executa todo o fluxo pelo **BFF** (`http://bff:8080` na
+rede Docker; `http://127.0.0.1:${BFF_PORT:-8083}` no host para a verificação):
+
+- **setUp Thread Group:** gera em runtime 50 contas com UUID v4 (`UUID.randomUUID()`)
+  e cria cada uma via `POST /mobile/v1/clientes` (assert `200`). Os IDs são
+  compartilhados com o grupo principal via propriedades do JMeter e gravados em
+  `results/<RUN_ID>/contas-<RUN_ID>.csv`.
+- **Thread Group principal:** executa exatamente `E2E_OPERATIONS` operações
+  (default 2000) distribuídas em `E2E_THREADS` threads (`loops = operações / threads`,
+  por isso `E2E_OPERATIONS` deve ser divisível por `E2E_THREADS`). Cada iteração
+  sorteia via JSR223/Groovy:
+  - tipo ponderado: transferência 50%, crédito 25%, débito 25%
+    (`E2E_WEIGHT_TRANSFER`/`E2E_WEIGHT_CREDIT`/`E2E_WEIGHT_DEBIT`);
+  - contas aleatórias entre as 50 (destino diferente da origem em transferência);
+  - valor entre `E2E_MIN_AMOUNT_CENTS` e `E2E_MAX_AMOUNT_CENTS`;
+  - `X-Correlation-Id` e `X-Idempotency-Key` únicos por operação.
+  Envia `POST /mobile/v1/transferencias` (assert `202`) e registra cada operação
+  aceita em `results/<RUN_ID>/operacoes-<RUN_ID>.csv`.
+- **Verificação automática via BFF (`verify-stress-e2e.sh`):**
+  aguarda o processamento assíncrono convergir e valida:
+  - todas as 50 contas com lançamentos no extrato;
+  - total de lançamentos = `2 × transferências + créditos + débitos` e mix de
+    descritivos `Transferencia`/`Recebimento`/`Pagamento`;
+  - status `Completed` para as 2000 operações
+    (`GET /mobile/v1/transferencias/{operationId}`);
+  - conservação de saldo por conta e total (`GET /mobile/v1/saldo/{contaId}`).
+- **Massa:** saldo inicial default `100000000` centavos (R$ 1.000.000,00) e valor
+  máximo `5000` centavos; mesmo no pior caso (2000 débitos) não há
+  `SALDO_INSUFICIENTE`.
+
+```bash
+make stress-e2e                                      # 50 contas, 2000 operacoes, 10 threads, validacao completa
+make stress-e2e E2E_OPERATIONS=2000 E2E_THREADS=5    # menos concorrencia (evita rate limit do BFF)
+make stress-e2e E2E_WEIGHT_TRANSFER=40 E2E_WEIGHT_CREDIT=30 E2E_WEIGHT_DEBIT=30
+make stress-e2e E2E_SKIP_VERIFY=1                    # apenas executa o JMeter
+```
+
+Parâmetros principais (Makefile ou variáveis de ambiente):
+
+| Variavel | Default | Descricao |
+|---|---|---|
+| `E2E_ACCOUNTS` | `50` | Contas distintas criadas via BFF (UUID v4 em runtime) |
+| `E2E_OPERATIONS` | `2000` | Total de operações (deve ser divisível por `E2E_THREADS`) |
+| `E2E_THREADS` | `10` | Threads do JMeter (cada uma executa `E2E_OPERATIONS / E2E_THREADS`) |
+| `E2E_RAMPUP` | `1` | Ramp-up em segundos |
+| `E2E_THINK_TIME` / `E2E_THINK_TIME_JITTER` | `50` / `20` | Pausa entre operações (ms) |
+| `E2E_INITIAL_BALANCE_CENTS` | `100000000` | Saldo inicial de cada conta criada |
+| `E2E_MIN_AMOUNT_CENTS` / `E2E_MAX_AMOUNT_CENTS` | `100` / `5000` | Faixa aleatória do valor |
+| `E2E_WEIGHT_TRANSFER` / `E2E_WEIGHT_CREDIT` / `E2E_WEIGHT_DEBIT` | `50` / `25` / `25` | Pesos da randomização dos tipos |
+| `E2E_MAX_LATENCY_MS` | `10000` | Latência máxima aceita por amostra (assert) |
+| `E2E_VERIFY_TIMEOUT_SECONDS` | `300` | Timeout aguardando o processamento assíncrono convergir |
+| `E2E_SKIP_VERIFY` | `0` | `1` para não rodar a verificação pós-teste |
+| `RUN_ID` | timestamp | Nome da pasta de resultados (via ambiente) |
+
+> O teste usa valores de `tipo` em minúsculo (`transferencia`/`credito`/`debito`)
+> conforme o OpenAPI do BFF; o BFF normaliza o `tipo` de forma case-insensitive.
+> O BFF limita requisições por segundo (`RATE_LIMIT_PER_SECOND`, default 200):
+> com 10 threads e think time de 50 ms a vazão fica abaixo do limite; para
+> aumentar a concorrência, ajuste `RATE_LIMIT_PER_SECOND` no `.env`.
+
 ## Comandos uteis
 
 ```bash

@@ -26,14 +26,33 @@ BALANCE_PATH_SUFFIX ?= /saldo
 
 SEED_COUNT ?= 10
 
+# Parametros do teste E2E/stress via BFF (sobrescreva via `make stress-e2e VAR=valor`).
+E2E_ACCOUNTS ?= 50
+E2E_OPERATIONS ?= 2000
+E2E_THREADS ?= 10
+E2E_RAMPUP ?= 1
+E2E_THINK_TIME ?= 50
+E2E_THINK_TIME_JITTER ?= 20
+E2E_INITIAL_BALANCE_CENTS ?= 100000000
+E2E_MIN_AMOUNT_CENTS ?= 100
+E2E_MAX_AMOUNT_CENTS ?= 5000
+E2E_WEIGHT_TRANSFER ?= 50
+E2E_WEIGHT_CREDIT ?= 25
+E2E_WEIGHT_DEBIT ?= 25
+E2E_MAX_LATENCY_MS ?= 10000
+E2E_VERIFY_TIMEOUT_SECONDS ?= 300
+
 export THREADS RAMPUP DURATION THINK_TIME THINK_TIME_JITTER TARGET_RPS
 export MOVEMENT_PERCENT MAX_LATENCY_MS FAIL_ON_ERROR
 export JMETER_SCHEME JMETER_HOST JMETER_PORT
 export MOVEMENT_PATH BALANCE_PATH_PREFIX BALANCE_PATH_SUFFIX
 export SEED_COUNT
+export E2E_ACCOUNTS E2E_OPERATIONS E2E_THREADS E2E_RAMPUP E2E_THINK_TIME E2E_THINK_TIME_JITTER
+export E2E_INITIAL_BALANCE_CENTS E2E_MIN_AMOUNT_CENTS E2E_MAX_AMOUNT_CENTS
+export E2E_WEIGHT_TRANSFER E2E_WEIGHT_CREDIT E2E_WEIGHT_DEBIT E2E_MAX_LATENCY_MS E2E_VERIFY_TIMEOUT_SECONDS
 
 .DEFAULT_GOAL := help
-.PHONY: help env deps up down restart build ps logs smoke scale reset config seed stress stress-clean dbt pack restore-dotnet build-dotnet test
+.PHONY: help env deps up down restart build ps logs smoke scale reset config seed stress stress-e2e stress-clean dbt pack restore-dotnet build-dotnet test
 
 $(ENV_FILE):
 	@cp "$(INFRA_DIR)/.env.example" "$(ENV_FILE)"
@@ -56,6 +75,7 @@ help:
 	@echo "  scale         Escala um worker: make scale SERVICE=worker-outbox REPLICAS=3"
 	@echo "  seed          Gera jmeter/data/contas.csv (SEED_COUNT=10 por padrao)"
 	@echo "  stress        Executa o teste de stress JMeter (ver parametros no README)"
+	@echo "  stress-e2e    Executa teste E2E via BFF (50 contas + 2000 operacoes randomicas + validacao)"
 	@echo "  stress-clean  Remove resultados antigos de jmeter/results"
 	@echo "  dbt           Executa o dbt no extrato Delta do mes anterior (perfil analytics)"
 	@echo "  reset         Derruba tudo e apaga os volumes (destrutivo)"
@@ -124,6 +144,9 @@ seed: $(ENV_FILE)
 
 stress: $(ENV_FILE)
 	$(INFRA_DIR)/scripts/run-stress-test.sh
+
+stress-e2e: $(ENV_FILE)
+	$(INFRA_DIR)/scripts/run-stress-e2e.sh
 
 stress-clean:
 	@find "$(INFRA_DIR)/jmeter/results" -mindepth 1 -maxdepth 1 ! -name '.gitkeep' -exec rm -rf {} +
