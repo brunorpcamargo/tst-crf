@@ -10,6 +10,7 @@ source "$SCRIPT_DIR/lib.sh"
 
 require_cmd curl
 require_cmd jq
+ensure_env_file
 
 RUN_ID="${RUN_ID:-${1:-}}"
 if [[ -z "$RUN_ID" ]]; then
@@ -337,6 +338,27 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 5) Guarda de DLQ: nao deve crescer durante a execucao
+# ---------------------------------------------------------------------------
+if [[ -z "${E2E_DLQ_BASELINE_COUNT:-}" && -f "$RESULTS_DIR/dlq-baseline.txt" ]]; then
+  E2E_DLQ_BASELINE_COUNT="$(tr -d '[:space:]' < "$RESULTS_DIR/dlq-baseline.txt")"
+fi
+if [[ -n "${E2E_DLQ_BASELINE_COUNT:-}" ]]; then
+  validate_uint E2E_DLQ_BASELINE_COUNT "$E2E_DLQ_BASELINE_COUNT" 0
+fi
+if ! current_dlq="$(dlq_message_count)"; then
+  fail "nao foi possivel consultar a quantidade de mensagens na DLQ"
+else
+  if [[ -z "${E2E_DLQ_BASELINE_COUNT:-}" ]]; then
+    echo "[AVISO] baseline da DLQ ausente em $RESULTS_DIR/dlq-baseline.txt; checagem de crescimento ignorada." >&2
+  elif (( current_dlq > E2E_DLQ_BASELINE_COUNT )); then
+    fail "DLQ cresceu durante a execucao: baseline=$E2E_DLQ_BASELINE_COUNT atual=$current_dlq (use 'make dlq-list' / 'make dlq-inspect' para triagem)"
+  else
+    ok "DLQ nao cresceu durante a execucao: baseline=$E2E_DLQ_BASELINE_COUNT atual=$current_dlq"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # Resumo
 # ---------------------------------------------------------------------------
 echo "==> Resumo da verificacao E2E (run=$RUN_ID):"
@@ -345,6 +367,7 @@ echo "    operacoes por tipo: transferencia=$op_transfer credito=$op_credit debi
 echo "    extrato: total=$actual_entries Transferencia=$actual_transfer Recebimento=$actual_recebimento Pagamento=$actual_pagamento"
 echo "    saldo total: inicial=$sum_initial final=$actual_total_final esperado=$expected_total_final"
 echo "    status: Completed=$status_completed/$ops_count"
+echo "    DLQ: baseline=${E2E_DLQ_BASELINE_COUNT:--} atual=${current_dlq:--}"
 
 if (( failures > 0 )); then
   echo "==> Verificacao E2E falhou com $failures problema(s)." >&2

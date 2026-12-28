@@ -41,6 +41,11 @@ E2E_WEIGHT_CREDIT ?= 25
 E2E_WEIGHT_DEBIT ?= 25
 E2E_MAX_LATENCY_MS ?= 10000
 E2E_VERIFY_TIMEOUT_SECONDS ?= 300
+E2E_SKIP_VERIFY ?= 0
+
+# Filtros/opcoes dos alvos de DLQ (sobrescreva via `make dlq-... OP=...`).
+DLQ_SELECTOR = $(if $(OP),--operation-id "$(OP)") $(if $(CORRELATION),--correlation-id "$(CORRELATION)") $(if $(ALL),--all)
+DLQ_COMMON_ARGS = $(DLQ_SELECTOR) $(if $(LIMIT),--limit $(LIMIT)) $(DLQ_ARGS)
 
 export THREADS RAMPUP DURATION THINK_TIME THINK_TIME_JITTER TARGET_RPS
 export MOVEMENT_PERCENT MAX_LATENCY_MS FAIL_ON_ERROR
@@ -49,10 +54,10 @@ export MOVEMENT_PATH BALANCE_PATH_PREFIX BALANCE_PATH_SUFFIX
 export SEED_COUNT
 export E2E_ACCOUNTS E2E_OPERATIONS E2E_THREADS E2E_RAMPUP E2E_THINK_TIME E2E_THINK_TIME_JITTER
 export E2E_INITIAL_BALANCE_CENTS E2E_MIN_AMOUNT_CENTS E2E_MAX_AMOUNT_CENTS
-export E2E_WEIGHT_TRANSFER E2E_WEIGHT_CREDIT E2E_WEIGHT_DEBIT E2E_MAX_LATENCY_MS E2E_VERIFY_TIMEOUT_SECONDS
+export E2E_WEIGHT_TRANSFER E2E_WEIGHT_CREDIT E2E_WEIGHT_DEBIT E2E_MAX_LATENCY_MS E2E_VERIFY_TIMEOUT_SECONDS E2E_SKIP_VERIFY
 
 .DEFAULT_GOAL := help
-.PHONY: help env deps up down restart build ps logs smoke scale reset config seed stress stress-e2e stress-clean dbt pack restore-dotnet build-dotnet test
+.PHONY: help env deps up down restart build ps logs smoke scale reset config seed stress stress-e2e stress-clean dlq-list dlq-inspect dlq-replay dlq-purge dbt pack restore-dotnet build-dotnet test
 
 $(ENV_FILE):
 	@cp "$(INFRA_DIR)/.env.example" "$(ENV_FILE)"
@@ -77,6 +82,10 @@ help:
 	@echo "  stress        Executa o teste de stress JMeter (ver parametros no README)"
 	@echo "  stress-e2e    Executa teste E2E via BFF (50 contas + 2000 operacoes randomicas + validacao)"
 	@echo "  stress-clean  Remove resultados antigos de jmeter/results"
+	@echo "  dlq-list      Lista mensagens da DLQ de movimentacoes (LIMIT=1000)"
+	@echo "  dlq-inspect   Detalha mensagens da DLQ (OP=<id> ou CORRELATION=<id>)"
+	@echo "  dlq-replay    Reprocessa mensagens da DLQ (dry-run; use EXECUTE=1)"
+	@echo "  dlq-purge     Remove mensagens da DLQ (preview; use YES=1; ALL=1 para tudo)"
 	@echo "  dbt           Executa o dbt no extrato Delta do mes anterior (perfil analytics)"
 	@echo "  reset         Derruba tudo e apaga os volumes (destrutivo)"
 	@echo "  config        Renderiza a configuracao final do Compose"
@@ -151,6 +160,18 @@ stress-e2e: $(ENV_FILE)
 stress-clean:
 	@find "$(INFRA_DIR)/jmeter/results" -mindepth 1 -maxdepth 1 ! -name '.gitkeep' -exec rm -rf {} +
 	@echo "==> Resultados do JMeter removidos."
+
+dlq-list: $(ENV_FILE)
+	$(INFRA_DIR)/scripts/dlq.sh list $(if $(LIMIT),--limit $(LIMIT)) $(DLQ_ARGS)
+
+dlq-inspect: $(ENV_FILE)
+	$(INFRA_DIR)/scripts/dlq.sh inspect $(DLQ_COMMON_ARGS)
+
+dlq-replay: $(ENV_FILE)
+	$(INFRA_DIR)/scripts/dlq.sh replay $(DLQ_COMMON_ARGS) $(if $(filter 1,$(EXECUTE)),--execute)
+
+dlq-purge: $(ENV_FILE)
+	$(INFRA_DIR)/scripts/dlq.sh purge $(DLQ_COMMON_ARGS) $(if $(filter 1,$(YES)),--yes)
 
 dbt: $(ENV_FILE)
 	$(COMPOSE) --profile analytics build dbt

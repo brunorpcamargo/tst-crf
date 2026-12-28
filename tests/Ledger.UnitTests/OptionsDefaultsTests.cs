@@ -10,8 +10,8 @@ public sealed class OptionsDefaultsTests
     {
         var options = new ResilienceOptions();
         Assert.Equal(5, options.TimeoutSeconds);
-        Assert.Equal(3, options.Retry.MaxAttempts);
-        Assert.Equal(200, options.Retry.BaseDelayMs);
+        Assert.Equal(5, options.Retry.MaxAttempts);
+        Assert.Equal(1000, options.Retry.BaseDelayMs);
         Assert.Equal(2, options.Retry.BackoffMultiplier);
         Assert.Equal(0.5, options.CircuitBreaker.FailureRatio);
         Assert.Equal(20, options.CircuitBreaker.MinimumThroughput);

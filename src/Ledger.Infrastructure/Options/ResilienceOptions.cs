@@ -10,8 +10,8 @@ public sealed class ResilienceOptions
 
     public sealed class RetryOptions
     {
-        public int MaxAttempts { get; set; } = 3;
-        public int BaseDelayMs { get; set; } = 200;
+        public int MaxAttempts { get; set; } = 5;
+        public int BaseDelayMs { get; set; } = 1000;
         public double BackoffMultiplier { get; set; } = 2;
     }
 

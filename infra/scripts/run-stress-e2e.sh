@@ -112,6 +112,13 @@ wait_healthy worker-movimentacoes
 wait_healthy worker-outbox
 echo "==> Stack saudavel."
 
+if ! dlq_baseline="$(dlq_message_count)"; then
+  echo "ERRO: nao foi possivel consultar a DLQ antes do teste (verifique o RabbitMQ management)." >&2
+  exit 1
+fi
+printf '%s\n' "$dlq_baseline" > "$RESULTS_DIR/dlq-baseline.txt"
+echo "==> Baseline da DLQ: $dlq_baseline mensagem(ns)."
+
 export RUN_ID
 echo "==> Executando JMeter E2E: contas=$ACCOUNTS operacoes=$OPERATIONS threads=$THREADS loops/thread=$LOOPS alvo=${JMETER_SCHEME}://${JMETER_HOST}:${JMETER_PORT}"
 set +e

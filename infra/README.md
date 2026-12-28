@@ -281,7 +281,9 @@ rede Docker; `http://127.0.0.1:${BFF_PORT:-8083}` no host para a verificação):
     descritivos `Transferencia`/`Recebimento`/`Pagamento`;
   - status `Completed` para as 2000 operações
     (`GET /mobile/v1/transferencias/{operationId}`);
-  - conservação de saldo por conta e total (`GET /mobile/v1/saldo/{contaId}`).
+  - conservação de saldo por conta e total (`GET /mobile/v1/saldo/{contaId}`);
+  - DLQ sem crescimento em relação ao baseline capturado antes do JMeter
+    (`results/<RUN_ID>/dlq-baseline.txt`).
 - **Massa:** saldo inicial default `100000000` centavos (R$ 1.000.000,00) e valor
   máximo `5000` centavos; mesmo no pior caso (2000 débitos) não há
   `SALDO_INSUFICIENTE`.
@@ -316,6 +318,78 @@ Parâmetros principais (Makefile ou variáveis de ambiente):
 > com 10 threads e think time de 50 ms a vazão fica abaixo do limite; para
 > aumentar a concorrência, ajuste `RATE_LIMIT_PER_SECOND` no `.env`.
 
+### DLQ — diagnóstico, replay e purge
+
+A fila `ledger.movimentacoes.dlq` é terminal: o worker publica nela **antes** de
+dar ack na entrega original (com publisher confirm) e nunca faz requeue
+automático de mensagens venenosas. Cada mensagem enviada pelo worker carrega
+headers para triagem sem depender dos logs:
+
+| Header | Conteúdo |
+|---|---|
+| `x-dlq-reason` | `invalid_json`, `invalid_payload`, `invalid_message`, `conflict` ou `retries_exhausted` |
+| `x-error-code` | Código canônico (`JSON_INVALIDO`, `MENSAGEM_INVALIDA`, `HASH_INVALIDO`, `IDEMPOTENCY_CONFLICT`, `TENTATIVAS_ESGOTADAS`, etc.) |
+| `x-attempt` | Número da tentativa que gerou a entrada na DLQ (1 = primeira entrega) |
+| `x-failed-at` | Timestamp UTC ISO-8601 da falha |
+| `x-error-message` | Detalhe opcional truncado (exceção ou erro de validação) |
+
+Mensagens legadas (enviadas antes desses headers existirem) continuam legíveis:
+o script usa `x-death[0].reason` como fallback (`legacy:rejected`).
+
+As retentativas transientes usam `RESILIENCE_RETRY_MAX_ATTEMPTS` (default `5`) e
+`RESILIENCE_RETRY_BASE_DELAY_MS` (default `1000`, backoff exponencial `×2`),
+aumentando a janela antes de uma falha de infraestrutura cair na DLQ.
+
+#### Classificação e política
+
+O script `infra/scripts/dlq.sh` valida o payload e o `PayloadHash` (mesmo
+algoritmo do `Ledger.Contracts`) e consulta `operations` no Postgres:
+
+| Classificação | Quando ocorre | Ação no `replay` |
+|---|---|---|
+| `replayable` | Payload/hash válidos e nenhuma operação no banco | Republica na exchange `ledger.movimentacoes` (`transferencia.solicitada`), limpa `x-retry-count`/`x-attempt`/`x-death`/`x-dlq-*`, incrementa `x-replay-count` e grava `x-replay-at`; só remove da DLQ após o publish ser roteado |
+| `discard_duplicate` | Operação já existe com mesmo hash e status `Completed` | Remove da DLQ sem republicar (idempotência) |
+| `discard_terminal` | Operação já existe com mesmo hash e status `Failed` | Remove da DLQ sem republicar (falha de negócio já terminal) |
+| `skip_conflict` | `operationId`/`idempotency_key` existem com payload divergente | Mantém na DLQ para investigação manual |
+| `skip_in_progress` | Operação existe com status `Processing` | Mantém na DLQ para investigação manual |
+| `invalid_payload` | JSON inválido, campos obrigatórios ausentes, tipo inválido ou hash divergente | Mantém na DLQ; corrija o produtor/reemita uma mensagem válida e faça `purge` da original |
+| `unknown_db` | Postgres indisponível na consulta | `list`/`inspect` avisam; `replay --execute` aborta sem alterar a DLQ |
+
+O replay é **dry-run por padrão**. Se o publish de uma mensagem falhar durante
+uma execução, as mensagens já extraídas da DLQ são restauradas; se a restauração
+também falhar, o conteúdo é salvo em `infra/jmeter/results/dlq-rescue-*.json`.
+A ordenação da DLQ pode mudar após operações que preservam mensagens não
+selecionadas (elas são republicadas na DLX).
+
+```bash
+make dlq-list                                # tabela com payload válido, status no banco e classificação
+make dlq-inspect OP=<operationId>            # detalhe de uma operação
+make dlq-inspect CORRELATION=<correlationId>
+make dlq-replay OP=<operationId>             # dry-run: mostra o que seria feito
+make dlq-replay OP=<operationId> EXECUTE=1   # aplica o replay
+make dlq-replay ALL=1                        # dry-run de tudo
+make dlq-replay ALL=1 EXECUTE=1
+make dlq-purge OP=<operationId>              # preview do que seria removido
+make dlq-purge OP=<operationId> YES=1        # remove a mensagem
+make dlq-purge ALL=1 YES=1                   # limpa toda a DLQ
+```
+
+Uso direto do script (com `--json` para automação e `--limit` para filas
+maiores que `DLQ_LIMIT`, default `1000`):
+
+```bash
+infra/scripts/dlq.sh list --json
+infra/scripts/dlq.sh inspect --correlation-id <id>
+infra/scripts/dlq.sh replay --operation-id <id> --execute
+infra/scripts/dlq.sh purge --all --yes
+```
+
+> `make stress-e2e` grava o tamanho da DLQ em
+> `jmeter/results/<RUN_ID>/dlq-baseline.txt` antes do JMeter e a verificação
+> falha se a quantidade de mensagens crescer durante o teste. Para revalidar uma
+> execução antiga sem o arquivo de baseline, informe
+> `E2E_DLQ_BASELINE_COUNT=<n>` ao rodar `verify-stress-e2e.sh`.
+
 ## Comandos uteis
 
 ```bash
@@ -326,5 +400,7 @@ make ps
 make restart SERVICE=worker-movimentacoes
 make dbt
 make stress-clean
+make dlq-list
+make dlq-inspect OP=<operationId>
 make reset
 ```

@@ -148,6 +148,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
                 ["workerRole"] = "movimentacoes",
             }))
             {
+                var attempt = retryCount + 1;
                 MovimentacaoSolicitada? message;
                 try
                 {
@@ -156,13 +157,29 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
                 catch (JsonException ex)
                 {
                     _logger.LogWarning(ex, "Mensagem com JSON invalido; enviando para DLQ.");
-                    Nack(args.DeliveryTag, requeue: false);
+                    DeadLetter(
+                        args,
+                        body,
+                        reason: "invalid_json",
+                        errorCode: "JSON_INVALIDO",
+                        attempt: attempt,
+                        correlationId: correlationId,
+                        errorMessage: $"{ex.GetType().Name}: {ex.Message}",
+                        exception: ex);
                     return;
                 }
 
                 if (message is null)
                 {
-                    Nack(args.DeliveryTag, requeue: false);
+                    DeadLetter(
+                        args,
+                        body,
+                        reason: "invalid_payload",
+                        errorCode: "PAYLOAD_NULO",
+                        attempt: attempt,
+                        correlationId: correlationId,
+                        errorMessage: "Payload JSON nulo.",
+                        exception: null);
                     return;
                 }
 
@@ -183,9 +200,31 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
                             Ack(args.DeliveryTag);
                             _logger.LogWarning("Movimentacao rejeitada por regra de negocio: {ErrorCode}.", outcome.ErrorCode);
                             break;
+                        case TransferOutcomeKind.Conflict:
+                            _logger.LogWarning("Conflito ao processar mensagem: {ErrorCode}; enviando para DLQ.", outcome.ErrorCode);
+                            DeadLetter(
+                                args,
+                                body,
+                                reason: "conflict",
+                                errorCode: outcome.ErrorCode ?? "CONFLITO",
+                                attempt: attempt,
+                                correlationId: correlationId,
+                                errorMessage: null,
+                                exception: null,
+                                fallbackMessageId: message.OperationId);
+                            break;
                         default:
-                            _logger.LogWarning("Mensagem invalida/conflitante: {ErrorCode}; enviando para DLQ.", outcome.ErrorCode);
-                            Nack(args.DeliveryTag, requeue: false);
+                            _logger.LogWarning("Mensagem invalida: {ErrorCode}; enviando para DLQ.", outcome.ErrorCode);
+                            DeadLetter(
+                                args,
+                                body,
+                                reason: "invalid_message",
+                                errorCode: outcome.ErrorCode ?? "MENSAGEM_INVALIDA",
+                                attempt: attempt,
+                                correlationId: correlationId,
+                                errorMessage: null,
+                                exception: null,
+                                fallbackMessageId: message.OperationId);
                             break;
                     }
                 }
@@ -195,7 +234,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
                 }
                 catch (Exception ex)
                 {
-                    await RetryOrDeadLetterAsync(args, body, message, retryCount, correlationId, ex).ConfigureAwait(false);
+                    RetryOrDeadLetter(args, body, message, retryCount, correlationId, ex);
                 }
             }
         }
@@ -303,7 +342,7 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
             retryQueue: RabbitMqTopology.RetryQueue);
     }
 
-    private async Task RetryOrDeadLetterAsync(
+    private void RetryOrDeadLetter(
         BasicDeliverEventArgs args,
         byte[] body,
         MovimentacaoSolicitada message,
@@ -315,7 +354,16 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
         if (retryCount + 1 >= maxAttempts)
         {
             _logger.LogError(exception, "Tentativas esgotadas ({Attempts}); enviando para DLQ.", retryCount + 1);
-            Nack(args.DeliveryTag, requeue: false);
+            DeadLetter(
+                args,
+                body,
+                reason: "retries_exhausted",
+                errorCode: "TENTATIVAS_ESGOTADAS",
+                attempt: retryCount + 1,
+                correlationId: correlationId,
+                errorMessage: $"{exception.GetType().Name}: {exception.Message}",
+                exception: exception,
+                fallbackMessageId: message.OperationId);
             return;
         }
 
@@ -339,6 +387,73 @@ public sealed class MovimentacoesConsumerWorker : BackgroundService
         catch (Exception publishException)
         {
             _logger.LogError(publishException, "Falha ao republicar mensagem na fila de retry; devolvendo para a fila principal.");
+            Nack(args.DeliveryTag, requeue: true);
+        }
+    }
+
+    private void DeadLetter(
+        BasicDeliverEventArgs args,
+        byte[] body,
+        string reason,
+        string errorCode,
+        int attempt,
+        string correlationId,
+        string? errorMessage,
+        Exception? exception,
+        string? fallbackMessageId = null)
+    {
+        var headers = CloneHeaders(args.BasicProperties.Headers);
+        // Remove metadados de passagens anteriores pela DLQ para nao confundir a triagem.
+        foreach (var key in headers.Keys
+                     .Where(static key =>
+                         key.Equals("x-death", StringComparison.Ordinal) ||
+                         key.StartsWith("x-first-death-", StringComparison.Ordinal) ||
+                         key.StartsWith("x-last-death-", StringComparison.Ordinal) ||
+                         key.Equals("x-dlq-reason", StringComparison.Ordinal) ||
+                         key.Equals("x-error-code", StringComparison.Ordinal) ||
+                         key.Equals("x-failed-at", StringComparison.Ordinal) ||
+                         key.Equals("x-error-message", StringComparison.Ordinal))
+                     .ToArray())
+        {
+            headers.Remove(key);
+        }
+
+        headers["x-dlq-reason"] = Encoding.UTF8.GetBytes(reason);
+        headers["x-error-code"] = Encoding.UTF8.GetBytes(errorCode);
+        headers["x-attempt"] = Encoding.UTF8.GetBytes(attempt.ToString(CultureInfo.InvariantCulture));
+        headers["x-failed-at"] = Encoding.UTF8.GetBytes(DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            var truncated = errorMessage.Length <= 500 ? errorMessage : errorMessage[..500];
+            headers["x-error-message"] = Encoding.UTF8.GetBytes(truncated);
+        }
+
+        try
+        {
+            // Publica explicitamente na DLX (com publisher confirm) antes de confirmar a entrega original.
+            _retryPublisher.Publish(
+                body,
+                args.BasicProperties.MessageId ?? fallbackMessageId ?? "desconhecido",
+                correlationId,
+                ReadStringHeader(args.BasicProperties.Headers, CorrelationHeaders.TraceParent),
+                headers,
+                exchange: RabbitMqTopology.DeadLetterExchange,
+                routingKey: RabbitMqTopology.DeadLetterRoutingKey);
+            Ack(args.DeliveryTag);
+            _logger.LogWarning(
+                exception,
+                "Mensagem enviada para DLQ (reason={Reason}, errorCode={ErrorCode}, attempt={Attempt}).",
+                reason,
+                errorCode,
+                attempt);
+        }
+        catch (Exception publishException)
+        {
+            _logger.LogError(
+                publishException,
+                "Falha ao publicar mensagem na DLQ; devolvendo para a fila principal (reason={Reason}, errorCode={ErrorCode}).",
+                reason,
+                errorCode);
             Nack(args.DeliveryTag, requeue: true);
         }
     }
