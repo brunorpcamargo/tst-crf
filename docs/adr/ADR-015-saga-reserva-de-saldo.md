@@ -1,7 +1,7 @@
 # ADR-015 — Saga de reserva de saldo em duas fases (coreografia)
 
 - **Data:** 2026-12-26
-- **Status:** Proposto
+- **Status:** Aceito
 - **Decisão relacionada:** [ADR-007](../adr/ADR-007-postgresql-como-fonte-da-verdade-e-transfer-ncia-acid.md) e [ADR-010](../adr/ADR-010-extrato-no-mongodb-como-proje-o-idempotente-p-s-commit.md)
 
 ## Contexto

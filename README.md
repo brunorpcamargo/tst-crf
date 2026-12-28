@@ -10,7 +10,7 @@ interna restrita a gRPC — tudo local, sem nuvem/Terraform/Kubernetes.
 | Caminho | Conteúdo |
 |---|---|
 | [`docs/plano/plano-implementacao-ledger.md`](docs/plano/plano-implementacao-ledger.md) | Plano de implementação completo (estrutura, fluxos, etapas e critérios de aceite) |
-| [`docs/adr/`](docs/adr/) | Decisões de arquitetura (ADRs 001–014, status `Aceito`) |
+| [`docs/adr/`](docs/adr/) | Decisões de arquitetura (ADRs 001–016, status `Aceito`) |
 | [`docs/contexto/contexto.md`](docs/contexto/contexto.md) | Requisitos originais do desafio |
 | [`docs/contexto/SWA - desafio-arquiteto-software-set26.pdf`](docs/contexto/SWA%20-%20desafio-arquiteto-software-set26.pdf) | Enunciado original (PDF) |
 | [`docs/contexto/arquitetura.drawio`](docs/contexto/arquitetura.drawio) | Diagrama de arquitetura |
@@ -56,6 +56,8 @@ make deps           # sobe as dependências (postgres, rabbitmq, redis, mongodb,
 make up             # build + sobe API e workers (perfil app)
 make smoke          # valida saúde da stack
 make stress         # teste de stress via JMeter
+make stress-e2e     # fluxo E2E via BFF com verificação de saldo, extrato e DLQ
+make dlq-list       # triagem da DLQ (replay/purge via make dlq-replay / dlq-purge)
 ```
 
 Veja [`infra/README.md`](infra/README.md) para a referência completa de serviços,

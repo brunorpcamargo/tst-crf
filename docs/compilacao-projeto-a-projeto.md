@@ -188,7 +188,7 @@ dotnet run --project src/Ledger.Worker.Movimentacoes/Ledger.Worker.Movimentacoes
 curl -s http://localhost:8081/health/ready
 ```
 
-**Observar (no boot):** executa `DatabaseMigrator` (cria `accounts`, `operations`, `ledger_entries`, `pending_extrato_projection`) e cria índices do Mongo. Depois consome a fila `ledger.movimentacoes.processar`: cada mensagem vira uma transação única (débito origem + crédito destino + lançamentos) e agenda a projeção de extrato. Erros de negócio (saldo insuficiente, conta inexistente) não afetam saldo e são registrados em `operations.status='Failed'`.
+**Observar (no boot):** executa `DatabaseMigrator` (cria `accounts`, `operations`, `ledger_entries`, `pending_extrato_projection`, `reservas`) e cria índices do Mongo. Depois consome a fila `ledger.movimentacoes.processar`: transferência/débito passam pela saga de reserva (Reservar hold → Confirmar débito/crédito + lançamento em transações locais separadas) e o crédito é direto; a projeção de extrato é agendada após o commit. Erros de negócio (saldo insuficiente, conta inexistente) não afetam saldo e são registrados em `operations.status='Failed'`. Falhas transitórias usam retry/backoff (`RESILIENCE_RETRY_*`, default 5 tentativas/base 1000 ms); mensagens inválidas, conflitos ou tentativas esgotadas vão para a DLQ com headers `x-dlq-*`/`x-error-*` (runbook e comandos `make dlq-*` em `infra/README.md`).
 
 ---
 
@@ -214,7 +214,7 @@ export RabbitMQ__Password=change-me-rabbitmq
 dotnet run --project src/Ledger.Worker.Outbox/Ledger.Worker.Outbox.csproj
 ```
 
-**Como validar:** insira um documento na coleção `outbox` (ou poste uma movimentação na API) e observe o worker mover o status `Pending → Publishing → Published`; falhas transitórias viram `Retry` com backoff, e após `Outbox__MaxAttempts` vão para `Failed`/DLQ.
+**Como validar:** insira um documento na coleção `outbox` (ou poste uma movimentação na API) e observe o worker mover o status `Pending → Publishing → Published`; falhas transitórias viram `Retry` com backoff, e após `Outbox__MaxAttempts` o documento é marcado como `Failed` no MongoDB (DLQ lógica; não há publicação na DLQ do RabbitMQ — ver ADR-016).
 
 ---
 

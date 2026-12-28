@@ -50,3 +50,4 @@ O que eu faria no futuro:
 - dedicaria tempo em testes de estresse, forçando afetar cada ponto de falha mapeado, determinando limites que a ferramenta aguenta e posterior definição se escala vertical/horizontal.
 - provavelmente, se usado kubernetes, usaria o KEDA pra conseguir escalar horizontalmente de forma rápida com previsibilidade entre (tempo de crescimento, e start da aplicação), pra que quando uma fila ou um recurso tivesse indicio de exaustão outro entrasse em ação (não apenas cpu-ram).
 - e em caso de paralelismo de legado/novo, me atentaria nos fluxos/pipeline de dados necessários para garantir integridade entre ações realizadas no ambiente novo e velho, tenham o mesmo resultado mesmo que tenham origems distintas.
+- a segregação pra leitura de extrato entre mongodb, parquet/delta, definir o fluxo adequadamente, e se nesse caso vale essa alternativa

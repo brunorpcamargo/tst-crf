@@ -23,15 +23,19 @@ infra/
 │   ├── requirements.txt             # dbt-duckdb/duckdb fixados
 │   └── models/staging/              # modelos que leem a tabela Delta (DELTA_EXTRATO_URI)
 ├── jmeter/
-│   ├── stress-test.jmx              # plano de teste de stress (non-GUI)
+│   ├── stress-test.jmx              # plano de teste de stress na API (non-GUI)
+│   ├── stress-test-e2e.jmx          # fluxo E2E completo via BFF (contas, operacoes e asserts)
 │   ├── user.properties              # formato do .jtl e relatorio HTML
 │   ├── data/contas.csv.example      # 10 contas de exemplo (copia gerada em data/contas.csv)
 │   └── results/                     # resultados por execucao (gitignored)
 └── scripts/
-    ├── lib.sh                       # funcoes compartilhadas
+    ├── lib.sh                       # funcoes compartilhadas (inclui contagem ao vivo da DLQ)
     ├── smoke-test.sh                # valida containers, replicas, bucket Delta e health da API
     ├── seed-load-test-data.sh       # gera CSV de contas e opcionalmente cria via API
-    └── run-stress-test.sh           # wrapper de execucao do JMeter
+    ├── run-stress-test.sh           # wrapper de execucao do JMeter de stress
+    ├── run-stress-e2e.sh            # wrapper do E2E via BFF (grava baseline da DLQ antes do JMeter)
+    ├── verify-stress-e2e.sh         # valida operacoes, extratos, saldos e guarda de crescimento da DLQ
+    └── dlq.sh                       # triagem, replay seguro (dry-run) e purge da DLQ
 ```
 
 O `.dockerignore` na raiz do repositorio impede que `.env`, resultados do JMeter, artefatos do dbt e artefatos de build entrem no contexto de build.
@@ -87,7 +91,7 @@ Sem `src/` populado, apenas `make deps` e `make config` funcionam; `make up` fal
 
 | Componente | Papel na arquitetura |
 |---|---|
-| PostgreSQL (`postgres`) | Fonte da verdade do saldo; transações ACID de débito/crédito/lançamento executadas pelo `worker-movimentacoes` |
+| PostgreSQL (`postgres`) | Fonte da verdade do saldo; transações ACID de débito/crédito/lançamento e holds da saga de reserva executadas pelo `worker-movimentacoes` |
 | Redis (`redis`) | Cache de idempotência (assinatura/hash da mensagem, TTL default 1h via `IDEMPOTENCY_HASH_TTL_HOURS`) |
 | MongoDB (`mongodb`) | Outbox (`MONGO_OUTBOX_DB`, coleção `MONGO_OUTBOX_COLLECTION`) e extrato NoSQL (`MONGO_EXTRATO_DB`, coleção `MONGO_EXTRATO_COLLECTION`) |
 | RabbitMQ (`rabbitmq`) | Mensageria assíncrona entre `worker-outbox` e `worker-movimentacoes` com propagação de `correlationId`/`traceId` |
@@ -150,8 +154,8 @@ O monorepo em `src/` segue Vertical Slice e consome `Ledger.Contracts` como **pa
 | `src/Ledger.Infrastructure` | Options, resiliência (Polly), outbox MongoDB e topologia RabbitMQ (utilidades internas) |
 | `src/Ledger.Api` | Vertical Slice HTTP (`/api/v1/...`), idempotência Redis+Lua, rate limit, gRPC gateway |
 | `src/Ledger.Api.Bff` | BFF mobile (`/mobile/v1/...`) que consome o backend exclusivamente via gRPC |
-| `src/Ledger.Worker.Outbox` | Publica eventos da outbox no RabbitMQ (claim atômico + lease + retry/DLQ) |
-| `src/Ledger.Worker.Movimentacoes` | Consome RabbitMQ, aplica transferência ACID no Postgres e projeta extrato no MongoDB |
+| `src/Ledger.Worker.Outbox` | Publica eventos da outbox no RabbitMQ (claim atômico + lease + retry/backoff; após `Outbox__MaxAttempts` marca `Failed` no MongoDB — DLQ lógica, não a fila RabbitMQ) |
+| `src/Ledger.Worker.Movimentacoes` | Consome RabbitMQ com idempotência, aplica transferência ACID/saga de reserva no Postgres, projeta extrato no MongoDB e trata retry/backoff e DLQ |
 | `src/Ledger.ExtratoExport` | Exporta o extrato do mês anterior (MongoDB) para Delta Lake no MinIO |
 | `tests/Ledger.UnitTests` | Testes unitários (xUnit) de hash, backoff, resiliência e defaults de options |
 
@@ -176,7 +180,7 @@ make test           # roda os testes unitarios (artefatos em tmpfs)
 
 ## Delta Lake + dbt (extrato do mês anterior)
 
-O perfil `analytics` executa o runner `dbt` (imagem `docker/dbt/Dockerfile`) contra as tabelas Delta no MinIO. Ele **não acessa PostgreSQL nem MongoDB operacionais**: o job em lote de exportação do extrato do mês anterior (Extrato NoSQL → Delta) deve popular `DELTA_EXTRATO_URI` no bucket `DELTA_BUCKET` antes da execução, respeitando o recorte mensal e sem CDC/streaming/fanout.
+O perfil `analytics` executa o runner `dbt` (imagem `docker/dbt/Dockerfile`) contra as tabelas Delta no MinIO. Ele **não acessa PostgreSQL nem MongoDB operacionais**: o job em lote de exportação do extrato do mês anterior (`Ledger.ExtratoExport`, Extrato NoSQL → Delta) popula `DELTA_EXTRATO_URI` no bucket `DELTA_BUCKET` antes da execução, respeitando o recorte mensal e sem CDC/streaming/fanout.
 
 ```bash
 make dbt                                           # dbt build no projeto infra/dbt
@@ -240,7 +244,7 @@ O plano `stress-test.jmx` contém:
 | `RUN_ID` | timestamp | Nome da pasta de resultados (via ambiente) |
 | `JMETER_IMAGE` / `JMETER_JVM_ARGS` | `alpine/jmeter:5.6.3` / `-Xms512m -Xmx1g` | Definidos no `.env` |
 
-> Os paths default são placeholders até o contrato da API ser fechado. Ajuste-os via `MOVEMENT_PATH`, `BALANCE_PATH_PREFIX` e `BALANCE_PATH_SUFFIX` (por exemplo, em `make stress ...`) sem precisar editar o `.jmx`. O throughput real também depende de `THREADS`/`THINK_TIME`: dimensione threads suficientes para o `TARGET_RPS` desejado.
+> Os paths default já correspondem ao contrato atual da API (`/api/v1/movimentacoes` e `/api/v1/clientes/<contaId>/saldo`) e podem ser ajustados via `MOVEMENT_PATH`, `BALANCE_PATH_PREFIX` e `BALANCE_PATH_SUFFIX` (por exemplo, em `make stress ...`) sem precisar editar o `.jmx`. O throughput real também depende de `THREADS`/`THINK_TIME`: dimensione threads suficientes para o `TARGET_RPS` desejado.
 
 ### Massa de contas
 

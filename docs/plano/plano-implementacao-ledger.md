@@ -1,6 +1,6 @@
 # Plano de implementação — Ledger (C# 14 / .NET 10)
 
-- **Status:** Proposto — base para iniciar a implementação
+- **Status:** Implementado — plano original preservado como histórico; ver [Adendo: estado implementado](#adendo--estado-implementado-2026-12-28)
 - **Data:** 2026-12-26
 - **Repositório:** `/run/media/brike/Trabalho/02.Repo/tst-crf`
 - **Referências:** `docs/contexto/contexto.md`, `docs/contexto/arquitetura.drawio`, `infra/compose.yaml`, `infra/.env.example`
@@ -400,3 +400,41 @@ Quando o modo de implementação for ativado:
 1. criar `docs/plano-implementacao-ledger.md` (ou mover este plano) e `docs/adr/ADR-001` a `ADR-013` a partir do apêndice;
 2. executar as etapas 1 a 9 na ordem definida;
 3. validar com build/testes locais e, quando houver Docker/SDK, subir a stack e executar carga.
+
+---
+
+## Adendo — estado implementado (2026-12-28)
+
+O texto acima é mantido como registro do plano original. O estado atual do
+repositório incorpora as seguintes evoluções e desvios em relação a ele:
+
+- **Projetos implementados:** `Ledger.Api`, `Ledger.Api.Bff` (fachada mobile via
+  gRPC), `Ledger.Worker.Outbox`, `Ledger.Worker.Movimentacoes`,
+  `Ledger.ExtratoExport` e `Ledger.Infrastructure`, além de `Ledger.Contracts` no
+  feed local e `tests/Ledger.UnitTests`.
+- **§5.3 — saga de reserva:** transferência e débito passam pela saga de reserva
+  (ADR-015, status `Aceito`): `Reservar` (hold em `saldo_reservado`) e depois
+  `Confirmar` (débito/crédito + lançamento) em transações locais separadas; o
+  crédito é direto e a liberação/expiração do hold é compensação via
+  `ReservaExpirationWorker`. Não há mais uma transação única para transferência.
+- **§5.2 / §6 — outbox e RabbitMQ:** o `worker-outbox` marca `Failed` no MongoDB
+  após `Outbox__MaxAttempts` (DLQ lógica, sem publicação em fila DLQ do RabbitMQ).
+  No fluxo de movimentações, a topologia inclui `ledger.movimentacoes.retry` (TTL)
+  e DLX `ledger.movimentacoes.dlx` (routing `dead`) → DLQ terminal
+  `ledger.movimentacoes.dlq`. O worker publica explicitamente no retry ou na DLQ
+  com publisher confirm antes do `ACK`; `NACK(requeue: true)` só ocorre se o
+  publish falhar.
+- **DLQ e retry (ADR-016):** mensagens na DLQ carregam `x-dlq-reason`,
+  `x-error-code`, `x-attempt`, `x-failed-at` e `x-error-message` opcional; motivos
+  `invalid_json`, `invalid_payload`, `conflict`, `invalid_message` e
+  `retries_exhausted`. Defaults de retry passaram a `5` tentativas / `1000 ms` de
+  base (multiplicador `2`). A operação é suportada por `infra/scripts/dlq.sh` e
+  pelos alvos `make dlq-list`, `dlq-inspect`, `dlq-replay` (dry-run por padrão;
+  `EXECUTE=1` aplica) e `dlq-purge` (exige `YES=1`).
+- **§10 — testes e carga:** além do stress direto na API (10 contas, JMeter
+  10–100 req/s com pico 200), existe o E2E via BFF (`stress-test-e2e.jmx`,
+  50 contas / 2000 operações) com verificação de operações `Completed`, extratos,
+  conservação de saldo e guarda de crescimento da DLQ contra baseline capturado
+  antes do JMeter (`dlq-baseline.txt` / `E2E_DLQ_BASELINE_COUNT`).
+- **Documentação:** runbook operacional em `infra/README.md`; diagrama atualizado
+  em `docs/contexto/arquitetura.drawio`; ADRs em `docs/adr/ADR-001` a `ADR-016`.
